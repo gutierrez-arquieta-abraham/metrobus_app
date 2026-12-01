@@ -29,6 +29,7 @@
 # ============================================================
 from __future__ import annotations
 
+import contextlib
 import sqlite3
 import threading
 import time
@@ -41,7 +42,7 @@ RADIOS_VALIDOS = (250, 500, 1000)
 RADIO_DEFAULT = 500
 
 
-def _conexion() -> sqlite3.Connection:
+def _abrir() -> sqlite3.Connection:
     con = sqlite3.connect(_DB_PATH, timeout=5)
     con.execute(
         "CREATE TABLE IF NOT EXISTS device_tokens ("
@@ -84,6 +85,20 @@ def _conexion() -> sqlite3.Connection:
         ")"
     )
     return con
+
+
+@contextlib.contextmanager
+def _conexion():
+    """Conexión que se CIERRA al salir del 'with'. Antes era 'with sqlite3.connect(...) as con:',
+    que en Python hace commit/rollback pero NO cierra la conexión: cada llamada dejaba un archivo
+    abierto y el proceso (metrobus-push llama esto cada minuto) llegaba a "[Errno 24] Too many open
+    files", tras lo cual ya no podía abrir ni conexiones de red. Mismo commit/rollback de siempre."""
+    con = _abrir()
+    try:
+        with con:
+            yield con
+    finally:
+        con.close()
 
 
 def _radio_valido(radio_m) -> int:
