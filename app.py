@@ -50,6 +50,8 @@ Variables de entorno:
 Ejecutar:  python app.py
 """
 import email
+import gzip
+import hashlib
 import imaplib
 import json
 import os
@@ -107,6 +109,11 @@ BROWSER_HEADERS = {
 _state_lock = threading.Lock()
 _rt_url = os.environ.get('MB_RT_URL', '').strip() or None
 _vehicles_json = None
+# Versión comprimida y ETag del payload actual (se calculan UNA vez por actualización del feed, no
+# por petición): en roaming/redes lentas el JSON crudo (~200 KB) pesa 8-9 veces más que en gzip, y
+# un 304 (feed sin cambios desde la última consulta del cliente) no manda cuerpo.
+_vehicles_gz = None
+_vehicles_etag = None
 _last_update_ts = None
 app = Flask(__name__, static_folder=None)
 
@@ -313,8 +320,14 @@ def fetch_and_update(routes_by_id):
             'timestamp': v.timestamp,
         })
     payload = json.dumps(vehicles, ensure_ascii=False)
+    crudo = payload.encode('utf-8')
+    gz = gzip.compress(crudo, 6)
+    etag = '"' + hashlib.sha1(crudo).hexdigest()[:20] + '"'
+    global _vehicles_gz, _vehicles_etag
     with _state_lock:
         _vehicles_json = payload
+        _vehicles_gz = gz
+        _vehicles_etag = etag
         _last_update_ts = feed.header.timestamp
     log(f'[OK] {len(vehicles)} unidades (feed timestamp {feed.header.timestamp})')
     return True
@@ -436,14 +449,27 @@ def index():
     return send_from_directory(APP_DIR, 'index.html')
 
 
+def _respuesta_json_eficiente(payload, gz, etag):
+    """JSON con ETag (304 si el cliente ya tiene esta versión) y gzip si el cliente lo acepta.
+    'no-cache' (no 'no-store'): el cliente puede guardar la copia, pero debe revalidarla siempre."""
+    cab = {'Cache-Control': 'no-cache', 'Vary': 'Accept-Encoding'}
+    if etag:
+        cab['ETag'] = etag
+        if etag in (request.headers.get('If-None-Match') or ''):
+            return Response(status=304, headers=cab)
+    if gz is not None and 'gzip' in (request.headers.get('Accept-Encoding') or '').lower():
+        cab['Content-Encoding'] = 'gzip'
+        return Response(gz, mimetype='application/json', headers=cab)
+    return Response(payload, mimetype='application/json', headers=cab)
+
+
 @app.route('/data/vehicles.json')
 def vehicles():
     with _state_lock:
-        payload = _vehicles_json
+        payload, gz, etag = _vehicles_json, _vehicles_gz, _vehicles_etag
     if payload is None:
         return send_from_directory(DATA_DIR, 'vehicles.json', mimetype='application/json')
-    return Response(payload, mimetype='application/json',
-                    headers={'Cache-Control': 'no-store'})
+    return _respuesta_json_eficiente(payload, gz, etag)
 
 
 def _unicos(vals):
