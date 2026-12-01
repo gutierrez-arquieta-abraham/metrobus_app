@@ -82,6 +82,12 @@ MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio",
          "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
 
 _prev = {"estado": {}, "eleva": set(), "manten": set()}
+# Lecturas buenas SEGUIDAS en que una línea con afectación avisada ya no aparece. "Servicio
+# restablecido" sale solo al llegar a LECTURAS_RESTABLECER: una sola lectura sin la línea (fila
+# que no se alcanzó a leer, página a medio cargar) mandaba "restablecido" y al siguiente ciclo
+# la misma afectación otra vez.
+_ausente = {}
+LECTURAS_RESTABLECER = 2
 _lock = threading.Lock()
 
 
@@ -337,6 +343,8 @@ def _leer_estado_directo():
     filas = []
     try:
         soup = BeautifulSoup(_get(URL_ESTADO), "html.parser")
+        if not soup.select("table tr"):
+            raise ValueError("página de estado sin tabla")
         for tr in soup.select("table tr"):
             tds = tr.find_all("td")
             if len(tds) < 4:
@@ -350,7 +358,11 @@ def _leer_estado_directo():
             filas.append({"linea": linea, "estado": _txt(tds[1]),
                           "estaciones": _txt(tds[2]), "info": _txt(tds[3])})
     except Exception as e:
+        # None = NO SE PUDO LEER (distinto de [] = todo en servicio regular). Antes devolvía [] y
+        # el ciclo lo tomaba como "ya no hay afectaciones": "Servicio restablecido" para cada
+        # línea afectada y, al siguiente ciclo bueno, la misma afectación de nuevo.
         print("push: error estado:", e)
+        return None
     return filas
 
 
@@ -358,10 +370,11 @@ def leer_estado():
     """Preferido: caché fresco que entrega el Lambda externo (mx-central-1, IP mexicana real
     -- ver metrobus_scrape_cache.py y el repo geomb-metrobus-scraper-lambda). Si el caché no
     existe o está vencido (Lambda caído, sin presupuesto, etc.), cae a raspar directo desde
-    AQUÍ MISMO -- nunca se queda sin dato por un Lambda caído, solo más lento/con proxy."""
+    AQUÍ MISMO -- nunca se queda sin dato por un Lambda caído, solo más lento/con proxy.
+    None si no se pudo leer (el ciclo entonces no avisa ni toca el panel)."""
     cache = metrobus_scrape_cache.leer()
-    if cache is not None:
-        return cache.get("estado", [])
+    if cache is not None and isinstance(cache.get("estado"), list):
+        return cache["estado"]
     return _leer_estado_directo()
 
 
@@ -378,6 +391,8 @@ def _leer_tablas_directo():
     eleva, manten = [], []
     try:
         soup = BeautifulSoup(_get(URL_SERVICIOMB), "html.parser")
+        if not soup.find_all("table"):
+            raise ValueError("página de ServicioMB sin tablas")
         for tb in soup.find_all("table"):
             es_mant = "periodo de cierre" in _norm(tb.get_text())
             for tr in tb.find_all("tr"):
@@ -399,15 +414,16 @@ def _leer_tablas_directo():
                                   "fecha": _txt(tds[4]) if len(tds) > 4 else ""})
     except Exception as e:
         print("push: error tablas:", e)
+        return None   # no se pudo leer (ver _leer_estado_directo)
     return eleva, manten
 
 
 def leer_tablas():
     """Preferido: caché fresco del Lambda externo (ver leer_estado()). Si no, raspa directo."""
     cache = metrobus_scrape_cache.leer()
-    if cache is not None:
-        return cache.get("eleva", []), cache.get("manten", [])
-    return _leer_tablas_directo()
+    if cache is not None and isinstance(cache.get("eleva"), list) and isinstance(cache.get("manten"), list):
+        return cache["eleva"], cache["manten"]
+    return _leer_tablas_directo()   # None si no se pudo leer
 
 
 # ---------------------------------------------------------------- Ciclo
@@ -415,49 +431,64 @@ def _ciclo():
     global _prev
 
     # 1) Estado del Servicio -> tema afectaciones (nueva/cambiada/restablecida)
-    est_actual = {}
-    estado_filas = []   # snapshot del estado actual para el panel persistente (lo sirve app.py)
-    for f in leer_estado():
-        ln = f["linea"]
-        if ln <= 0 or _es_normal(f["estado"], f["estaciones"]):
-            continue
-        clave = f"{ln}|{_norm(f['estado'])}|{_norm(f['estaciones'])}"
-        est_actual[ln] = clave
-        estado_filas.append({"linea": ln, "estado": f["estado"],
-                             "lugar": f["estaciones"], "info": f["info"]})
-        if _prev["estado"].get(ln) != clave:
-            _push(TEMA_AFECTA, "afectacion", ln, f["estado"], f["estaciones"], f["info"])
-    for ln in list(_prev["estado"].keys()):
-        if ln not in est_actual:
-            _push(TEMA_AFECTA, "afectacion", ln, "Servicio restablecido", "", "")
-    _escribir_estado_metrobus(estado_filas)   # persiste el estado (afectadas) para el panel
+    filas = leer_estado()
+    if filas is None:
+        # No se pudo leer: NO es "todo normal". Sin avisos y sin tocar el panel ni la memoria.
+        est_actual = dict(_prev["estado"])
+    else:
+        est_actual = {}
+        estado_filas = []   # snapshot del estado actual para el panel persistente (lo sirve app.py)
+        for f in filas:
+            ln = f["linea"]
+            if ln <= 0 or _es_normal(f["estado"], f["estaciones"]):
+                continue
+            clave = f"{ln}|{_norm(f['estado'])}|{_norm(f['estaciones'])}"
+            est_actual[ln] = clave
+            _ausente.pop(ln, None)
+            estado_filas.append({"linea": ln, "estado": f["estado"],
+                                 "lugar": f["estaciones"], "info": f["info"]})
+            if _prev["estado"].get(ln) != clave:
+                _push(TEMA_AFECTA, "afectacion", ln, f["estado"], f["estaciones"], f["info"])
+        for ln, clave in list(_prev["estado"].items()):
+            if ln in est_actual:
+                continue
+            _ausente[ln] = _ausente.get(ln, 0) + 1
+            if _ausente[ln] >= LECTURAS_RESTABLECER:
+                _ausente.pop(ln, None)
+                _push(TEMA_AFECTA, "afectacion", ln, "Servicio restablecido", "", "")
+            else:
+                est_actual[ln] = clave   # aún sin confirmar: se sigue recordando como afectada
+        _escribir_estado_metrobus(estado_filas)   # persiste el estado (afectadas) para el panel
 
     # 2) Elevadores y mantenimiento
-    eleva, manten = leer_tablas()
+    tablas = leer_tablas()
+    if tablas is None:   # no se pudo leer: se conserva lo ya avisado (si no, se re-avisaría todo)
+        eleva_actual, manten_actual = set(_prev["eleva"]), set(_prev["manten"])
+    else:
+        eleva, manten = tablas
+        eleva_actual = set()
+        for e in eleva:
+            clave = f"{e['linea']}|{_norm(e['estacion'])}|{_norm(e['direccion'])}"
+            eleva_actual.add(clave)
+            if clave not in _prev["eleva"]:
+                info = e["motivo"]
+                if e["fecha"] and _norm(e["fecha"]) != "por definir":
+                    info = (info + " · " + e["fecha"]).strip(" ·")
+                _push(TEMA_ELEVA, "afectacion", e["linea"], "Elevador sin servicio",
+                      e["estacion"], info)
 
-    eleva_actual = set()
-    for e in eleva:
-        clave = f"{e['linea']}|{_norm(e['estacion'])}|{_norm(e['direccion'])}"
-        eleva_actual.add(clave)
-        if clave not in _prev["eleva"]:
-            info = e["motivo"]
-            if e["fecha"] and _norm(e["fecha"]) != "por definir":
-                info = (info + " · " + e["fecha"]).strip(" ·")
-            _push(TEMA_ELEVA, "afectacion", e["linea"], "Elevador sin servicio",
-                  e["estacion"], info)
-
-    manten_actual = set()
-    for m in manten:
-        if not _vigente_hoy(m["periodo"]):
-            continue
-        clave = f"{m['linea']}|{_norm(m['estacion'])}|{_norm(m['periodo'])}"
-        manten_actual.add(clave)
-        if clave not in _prev["manten"]:
-            info = m["motivo"]
-            if m["periodo"]:
-                info = (info + " · " + m["periodo"]).strip(" ·")
-            _push(TEMA_AFECTA, "afectacion", m["linea"], "Estación en mantenimiento",
-                  m["estacion"], info)
+        manten_actual = set()
+        for m in manten:
+            if not _vigente_hoy(m["periodo"]):
+                continue
+            clave = f"{m['linea']}|{_norm(m['estacion'])}|{_norm(m['periodo'])}"
+            manten_actual.add(clave)
+            if clave not in _prev["manten"]:
+                info = m["motivo"]
+                if m["periodo"]:
+                    info = (info + " · " + m["periodo"]).strip(" ·")
+                _push(TEMA_AFECTA, "afectacion", m["linea"], "Estación en mantenimiento",
+                      m["estacion"], info)
 
     with _lock:
         _prev = {"estado": est_actual, "eleva": eleva_actual, "manten": manten_actual}
