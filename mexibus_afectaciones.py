@@ -241,12 +241,17 @@ def lugar_de(texto: str) -> str:
                r"estaci[oó]n(?:es)? ([A-ZÁÉÍÓÚÑ][\wáéíóúñ.\- ]{2,70}?)(?=" + _LUGAR_FIN + r"|$)"]:
         m = re.search(rx, texto)
         if m:
-            return re.split(r"[,.;\n]", m.group(1))[0].strip()
+            lugar = re.split(r"[,.;\n]", m.group(1))[0].strip()
+            # "a la altura de la estación Nuevo Laredo" -> "Nuevo Laredo" (si no, el lugar no casa con
+            # ninguna estación real y la app no puede marcarla ni mostrar su pictograma).
+            return re.sub(r"(?i)^(?:la|las)?\s*estaci[oó]n(?:es)?\s+(?:de\s+)?", "", lugar).strip()
     return ""
 
 # ------------------------------------------------------------------- info (detalle limpio)
 def info_de(texto: str) -> str:
     t = re.sub(r"#\w+", "", texto)                     # quita hashtags
+    # quita la hora con la que abre el post ("2:32 p.m.  , debido al intenso tráfico..." -> "debido...")
+    t = re.sub(r"(?i)^\s*\d{1,2}:\d{2}\s*(?:[ap]\.?\s*m\.?|hrs?\.?)?\s*[,.\-]?\s*", "", t)
     t = re.sub(r"[⚠️]", "", t)               # quita ⚠ / variation selector
     t = re.sub(r"(?i)tome sus precauciones|ver menos|ver mas", "", t)
     t = re.sub(r"[ \t]+", " ", t)

@@ -105,3 +105,10 @@ def test_linea_explicita_en_texto_gana_sobre_el_default_del_feed():
     # Si el propio texto YA menciona otra línea, esa manda (el default del feed es solo respaldo).
     r = m.parse_post("Afectación en Mexibús línea 2 por agua en la vía", linea_feed=104)
     assert [a["linea"] for a in r] == ["102"]
+
+
+def test_lugar_sin_prefijo_estacion_e_info_sin_hora():
+    import mexibus_afectaciones as m
+    assert m.lugar_de("trabajos de reencarpetamiento a la altura de la estación Nuevo Laredo, se presenta "
+                      "retraso en el servicio") == "Nuevo Laredo"
+    assert m.info_de("2:32 p.m.  , debido al intenso tráfico en la zona de Río Churubusco").startswith("debido")
