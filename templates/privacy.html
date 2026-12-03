@@ -4,7 +4,7 @@
 {% block badge %}Política de privacidad{% endblock %}
 {% block content %}
   <h1>Política de privacidad de GeoMB</h1>
-  <p class="subtitle">Última actualización: 7 de octubre de 2026 (revisado). Aplica a la app GeoMB (Android) y a
+  <p class="subtitle">Última actualización: 3 de diciembre de 2026. Aplica a la app GeoMB (Android) y a
     este sitio (geomb.duckdns.org).</p>
 
   <div class="card">
@@ -54,12 +54,35 @@
       (manifestaciones, mantenimiento, cierres), avisos de actualización de la app, avisos de elevadores fuera de
       servicio (solo si marcaste movilidad reducida) y el aviso personal de que una unidad guardada está cerca.</p>
 
-    <h3>Verificación de identidad (KYC)</h3>
-    <p>Para poder enviar un <em>reporte de irregularidad del servicio</em> (no un reporte de un problema de la app),
-      te pedimos verificar tu identidad una vez. Esa verificación la procesa un tercero, <strong>Didit</strong>
-      (identificación oficial y una foto facial en vivo), conforme a su propio aviso de privacidad. GeoMB
-      <strong>nunca recibe ni almacena tu identificación ni tu rostro</strong> — únicamente recibimos y guardamos tu
-      nombre validado y una marca de "verificado" ligada a tu cuenta.</p>
+    <h3>Verificación de identidad (en tu teléfono)</h3>
+    <p>Para poder enviar un <em>reporte de irregularidad del servicio</em> (Metrobús, Mexibús o Mexicable; no un
+      reporte de un problema de la app) te pedimos verificar tu identidad una vez, tomando una foto de tu
+      identificación: credencial para votar (INE), pasaporte, licencia de conducir o una credencial institucional
+      (escolar o de trabajo) que muestre tu nombre.</p>
+    <ul>
+      <li>El texto de la foto se lee <strong>dentro de tu propio teléfono</strong> (reconocimiento de texto de Google
+        ML Kit, que funciona sin conexión). La foto <strong>no se envía a internet, a nuestro servidor ni a ningún
+        proveedor externo</strong>.</li>
+      <li>La foto se guarda únicamente en el almacenamiento privado de la app en ese dispositivo (otras apps no
+        pueden leerla).</li>
+      <li>De la identificación se usa <strong>solo tu nombre</strong>, que también se guarda en tu teléfono junto con
+        una marca de "verificado".</li>
+      <li>No se toma ninguna foto de tu rostro ni se usan datos biométricos.</li>
+      <li>Puedes borrar la foto y el nombre eliminando tu cuenta desde la app, o borrando los datos de la app en los
+        ajustes de Android.</li>
+    </ul>
+    <p class="muted">Hasta noviembre de 2026 esta verificación la hacía un tercero (Didit). Ya no se usa; si te
+      verificaste entonces, la marca que guardamos de ese proceso se borra al eliminar tu cuenta.</p>
+
+    <h3>Reportes de irregularidad del servicio</h3>
+    <p>El reporte (con su hoja en PDF, la evidencia que adjuntes y, en su caso, la ubicación GPS del hecho) lo arma
+      la app en tu teléfono y <strong>lo envías tú desde tu propia app de correo</strong> a la autoridad
+      correspondiente (Metrobús o, para Mexibús y Mexicable, las dependencias de movilidad del Estado de México).
+      Va firmado con el nombre de tu identificación y tu correo. GeoMB no recibe ni guarda una copia en su
+      servidor.</p>
+    <p>Durante un recorrido guiado, si el GPS detecta que la unidad rebasó la velocidad máxima, la app genera un
+      reporte de exceso de velocidad (coordenadas y horas de inicio y fin, velocidad máxima y duración) y lo guarda
+      en tu teléfono, en la carpeta <em>Documentos/reportesGeoMB</em>. Solo se envía si tú decides mandarlo.</p>
 
     <h3>Reportes de un problema de la app</h3>
     <p>Si usas la opción "Reportar un problema de la app" (distinta del reporte de irregularidad del servicio),
@@ -82,8 +105,6 @@
         notificaciones (Firebase Cloud Messaging), mapas (Google Maps SDK) y anuncios (AdMob).</li>
       <li><strong>Amazon Web Services</strong> — síntesis de voz (Amazon Polly) para las locuciones de voz durante el
         recorrido guiado con voz.</li>
-      <li><strong>Didit</strong> — verificación de identidad (KYC), solo si decides enviar un reporte de
-        irregularidad del servicio.</li>
     </ul>
     <p class="muted">GeoMB no vende tus datos a nadie ni los comparte con terceros para fines distintos a los que
       se describen aquí.</p>
@@ -96,8 +117,12 @@
       <li>Identificador de dispositivo, token de notificaciones, alertas de proximidad y última ubicación: mientras
         sigas usando esa instalación de la app, o hasta que elimines tu cuenta (ver abajo) o desactives tus
         alertas.</li>
-      <li>Reportes de irregularidad del servicio y reportes de la app: al no estar ligados a tu identidad, se
-        conservan con fines estadísticos y de mejora del servicio.</li>
+      <li>Foto de tu identificación y tu nombre verificado: solo en tu teléfono, hasta que elimines tu cuenta o
+        borres los datos de la app.</li>
+      <li>Reportes de irregularidad del servicio: no se guardan en nuestro servidor (los envías tú por correo); los
+        de exceso de velocidad quedan en tu teléfono hasta que los borres.</li>
+      <li>Reportes de un problema de la app: al no estar ligados a tu identidad, se conservan con fines
+        estadísticos y de mejora del servicio.</li>
     </ul>
   </div>
 
@@ -107,13 +132,14 @@
       (Configuración → "Eliminar mi cuenta") o desde esta misma web, sin necesidad de abrir la app:</p>
     <p><a class="btn" href="{{ url_for('account.eliminar_cuenta_formulario') }}">Eliminar mi cuenta</a></p>
     <p class="muted">Al eliminar tu cuenta se borra tu perfil y tu historial de uso de Firestore y tu verificación de
-      identidad (si la tenías). Si pides la eliminación desde la app <strong>y ese dispositivo quedó reconocido
+      identidad (si la tenías); si lo haces desde la app, también se borran del teléfono la foto de tu
+      identificación y tu nombre verificado. Si pides la eliminación desde la app <strong>y ese dispositivo quedó reconocido
       como tuyo</strong> (algo que ocurre automáticamente al usar la app con sesión iniciada), también se borran el
       token de notificaciones, las alertas de proximidad y la última ubicación guardada de ese dispositivo; si el
       dispositivo todavía no quedó reconocido, esos datos del dispositivo se conservan hasta que vuelvas a abrir la
       app con sesión iniciada (lo que los vincula a tu cuenta) o hasta que desactives tus alertas manualmente. Los
-      reportes de irregularidad del servicio y de la app no se borran porque nunca estuvieron ligados a tu cuenta
-      ni a tu dispositivo.</p>
+      reportes de la app no se borran porque nunca estuvieron ligados a tu cuenta ni a tu dispositivo; los de
+      irregularidad del servicio nunca llegaron a nuestro servidor.</p>
   </div>
 
   <div class="card">
