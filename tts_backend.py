@@ -42,6 +42,7 @@ import hashlib
 import io
 import json
 import os
+import threading
 import time
 import zipfile
 
@@ -130,10 +131,16 @@ def _obtener(texto, voz):
     path = os.path.join(CACHE_DIR, _clave(texto, voz) + ".mp3")
     audio = (_sintetizar_fish_audio(texto, fish_model) if fish_model
              else _sintetizar_polly(texto, voz))
-    tmp = path + ".tmp"
-    with open(tmp, "wb") as f:
-        f.write(audio)
-    os.replace(tmp, path)
+    # Temporal ÚNICO por proceso/hilo: con ".tmp" fijo, dos workers sintetizando la misma frase a la
+    # vez escribían el mismo archivo y podía quedar un mp3 mezclado/cortado en la caché permanente.
+    tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
+    try:
+        with open(tmp, "wb") as f:
+            f.write(audio)
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
     return path
 
 
