@@ -67,7 +67,18 @@
         pueden leerla).</li>
       <li>De la identificación se usa <strong>solo tu nombre</strong>, que también se guarda en tu teléfono junto con
         una marca de "verificado".</li>
-      <li>No se toma ninguna foto de tu rostro ni se usan datos biométricos.</li>
+      <li><strong>Confirmación facial obligatoria (dato biométrico sensible).</strong> Después de escanear la
+        identificación, la app usa la cámara frontal para (1) una prueba de vida (parpadear, girar la cabeza o
+        sonreír) y (2) comparar tu rostro en vivo con la foto de la identificación, para confirmar que eres la
+        persona que aparece en ella. Todo ocurre <strong>dentro de tu teléfono</strong> (detección de rostro de Google
+        ML Kit y el modelo de código abierto MobileFaceNet, ambos sin conexión).</li>
+      <li>La imagen de tu rostro y la "huella" numérica que se calcula de ella existen <strong>solo en la memoria del
+        teléfono mientras dura la comparación</strong> y se descartan al terminar: <strong>no se guardan</strong> en el
+        teléfono, <strong>no se envían</strong> a nuestro servidor ni a terceros y no se usan para ningún otro fin. Lo
+        único que queda es el resultado (identidad confirmada).</li>
+      <li>El tratamiento de tu identificación y de tu rostro requiere tu <strong>consentimiento expreso</strong>, que
+        otorgas en la propia app antes de empezar. Si no lo das, puedes seguir usando la app; solo no podrás enviar
+        reportes de irregularidad firmados.</li>
       <li>Puedes borrar la foto y el nombre eliminando tu cuenta desde la app, o borrando los datos de la app en los
         ajustes de Android.</li>
     </ul>
@@ -119,6 +130,8 @@
         alertas.</li>
       <li>Foto de tu identificación y tu nombre verificado: solo en tu teléfono, hasta que elimines tu cuenta o
         borres los datos de la app.</li>
+      <li>Imagen de tu rostro durante la confirmación facial: no se conserva; se descarta en cuanto termina la
+        comparación (segundos).</li>
       <li>Reportes de irregularidad del servicio: no se guardan en nuestro servidor (los envías tú por correo); los
         de exceso de velocidad quedan en tu teléfono hasta que los borres.</li>
       <li>Reportes de un problema de la app: al no estar ligados a tu identidad, se conservan con fines
