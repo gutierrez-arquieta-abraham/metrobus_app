@@ -75,7 +75,7 @@ class TtsBackendTest(unittest.TestCase):
             self.assertEqual("https://api.fish.audio/v1/tts", args[0])
             self.assertEqual("Bearer clave-de-prueba", kwargs["headers"]["Authorization"])
             self.assertEqual(tts_backend.FISH_AUDIO_VOICES["Ximena"], kwargs["json"]["reference_id"])
-            self.assertEqual("Llegando a Indios Verdes", kwargs["json"]["text"])
+            self.assertEqual("Llegando a Indios Verdes.", kwargs["json"]["text"])   # punto final para Fish
 
     @patch("tts_backend._cliente_polly")
     def test_otraVozPolly_distintaDeMia_sigueYendoPorPolly(self, cliente_polly):
@@ -183,3 +183,11 @@ class TtsBackendTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_punto_final_para_fish():
+    # Fish se comía el número final: "…correspondencia con… Línea 4" salía sin el "4".
+    assert tts_backend._texto_para_fish("correspondencia con… Línea 4") == "correspondencia con… Línea 4."
+    assert tts_backend._texto_para_fish("Próxima estación…") == "Próxima estación…"
+    assert tts_backend._texto_para_fish("Hola.") == "Hola."
+    assert tts_backend._texto_para_fish("") == ""

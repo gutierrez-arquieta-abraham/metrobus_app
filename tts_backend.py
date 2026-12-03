@@ -85,7 +85,16 @@ def _sintetizar_polly(texto, voz):
     return r["AudioStream"].read()
 
 
+def _texto_para_fish(texto):
+    """Fish Audio tiende a comerse la última palabra/número si la frase no cierra con puntuación
+    ("…correspondencia con… Línea 4" salía sin el "4"). Se le manda con punto final; la clave de
+    caché sigue siendo el texto original (no cambia el nombre del mp3 ni lo que pide la app)."""
+    t = (texto or "").rstrip()
+    return t if not t or t[-1] in ".!?…:;," else t + "."
+
+
 def _sintetizar_fish_audio(texto, model_id):
+    texto = _texto_para_fish(texto)
     api_key = os.environ["FISH_AUDIO_API_KEY"]
     r = requests.post(
         "https://api.fish.audio/v1/tts",
