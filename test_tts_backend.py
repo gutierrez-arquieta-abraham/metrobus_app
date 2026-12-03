@@ -191,3 +191,25 @@ def test_punto_final_para_fish():
     assert tts_backend._texto_para_fish("Próxima estación…") == "Próxima estación…"
     assert tts_backend._texto_para_fish("Hola.") == "Hola."
     assert tts_backend._texto_para_fish("") == ""
+
+
+def test_normalizado_desde_crudo_sin_volver_a_sintetizar(tmp_path, monkeypatch):
+    # Un crudo ya cacheado se normaliza a NORM_LUFS sin llamar al motor; sin ffmpeg se sirve el crudo.
+    import shutil as _sh
+    monkeypatch.setattr(tts_backend, "CACHE_DIR", str(tmp_path))
+    crudo = os.path.join(str(tmp_path), tts_backend._clave("Hola", "Mia") + ".mp3")
+    exe = tts_backend._ffmpeg()
+    if exe:
+        import subprocess
+        subprocess.run([exe, "-loglevel", "error", "-f", "lavfi", "-i", "sine=f=440:d=1",
+                        "-codec:a", "libmp3lame", crudo], check=True)
+    else:
+        with open(crudo, "wb") as f:
+            f.write(b"AUDIO")
+    monkeypatch.setattr(tts_backend, "_sintetizar_polly", lambda *a: (_ for _ in ()).throw(AssertionError("no debe sintetizar")))
+    ruta = tts_backend._obtener("Hola", "Mia")
+    if exe:
+        assert ruta.endswith("." + tts_backend.NORM_VER + ".mp3")
+        assert abs(tts_backend._lufs(exe, ruta) - tts_backend.NORM_LUFS) < 1.5
+    else:
+        assert ruta == crudo

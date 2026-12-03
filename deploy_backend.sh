@@ -30,6 +30,8 @@ ssh -i "$KEY" "$HOST" '
   # Caché PERMANENTE de voz (mp3 de Polly/Fish Audio): ruta fija, la misma de siempre. Nunca se borra.
   grep -q "^TTS_CACHE=" $GE || echo "TTS_CACHE=/home/ubuntu/metrobus_app/tts_cache" >> $GE
   mkdir -p /home/ubuntu/metrobus_app/tts_cache
+  # ffmpeg para normalizar el volumen de la voz (tts_backend._normalizar); viene en el wheel, sin apt.
+  /home/ubuntu/venv/bin/pip install -q "imageio-ffmpeg>=0.5" && echo "   imageio-ffmpeg OK"
   echo "   audios en caché: $(ls /home/ubuntu/metrobus_app/tts_cache 2>/dev/null | grep -c "\.mp3$")"
   echo "   claves en geomb.env:"; grep -oE "^[A-Za-z_]+=" $GE | sort -u | sed "s/^/     /"
 '

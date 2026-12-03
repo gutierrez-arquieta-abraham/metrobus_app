@@ -42,6 +42,9 @@ import hashlib
 import io
 import json
 import os
+import re
+import shutil
+import subprocess
 import threading
 import time
 import zipfile
@@ -115,20 +118,99 @@ def _clave(texto, voz):
     return hashlib.sha256((voz + "|" + (fish_model or "") + "|" + texto).encode("utf-8")).hexdigest()
 
 
+# --- Normalización de volumen (EBU R128) ----------------------------------------------------
+# Cada motor entrega a un nivel distinto (Fish/Ximena ~-13 LUFS y variable entre frases, Polly/Mia
+# ~-22): con el mismo volumen multimedia del teléfono un aviso sonaba fuerte y el siguiente bajo. Se
+# guarda, además del mp3 CRUDO (lo que cobró el motor; nunca se vuelve a pedir), una copia
+# NORMALIZADA a TTS_LUFS (pico ≤ -1.5 dBFS y 150 ms de silencio al final para que el teléfono no
+# corte la última sílaba). Eso es lo que se sirve. Normalizar lo ya cacheado NO vuelve a sintetizar.
+NORM_LUFS = float(os.environ.get("TTS_LUFS", "-16"))
+NORM_VER = "n1"          # cambiarlo regenera las copias normalizadas (a partir del crudo)
+_ffmpeg_exe = None
+
+
+def _ffmpeg():
+    """ffmpeg del sistema o el que trae imageio-ffmpeg (pip, sin apt). None si no hay."""
+    global _ffmpeg_exe
+    if _ffmpeg_exe is None:
+        exe = shutil.which("ffmpeg")
+        if not exe:
+            try:
+                import imageio_ffmpeg
+                exe = imageio_ffmpeg.get_ffmpeg_exe()
+            except Exception:
+                exe = ""
+        _ffmpeg_exe = exe
+    return _ffmpeg_exe or None
+
+
+def _lufs(exe, path):
+    """Sonoridad integrada (LUFS) del mp3. Se mide con silencio de relleno (excluido por el gate de
+    R128) para que las frases cortas (<0.4 s) también den lectura."""
+    r = subprocess.run([exe, "-hide_banner", "-nostats", "-i", path, "-af",
+                        "apad=whole_dur=3,ebur128=framelog=quiet", "-f", "null", "-"],
+                       capture_output=True, text=True, timeout=30)
+    m = re.findall(r"I:\s+(-?[\d.]+|-inf) LUFS", r.stderr)
+    if not m or m[-1] == "-inf":
+        return None
+    return float(m[-1])
+
+
+def _normalizar(crudo, destino):
+    """Escribe en `destino` el mp3 a NORM_LUFS. False si no se pudo (sin ffmpeg, etc.)."""
+    exe = _ffmpeg()
+    if not exe:
+        return False
+    try:
+        medido = _lufs(exe, crudo)
+        if medido is None:
+            return False
+        ganancia = max(-20.0, min(15.0, NORM_LUFS - medido))
+        tmp = f"{destino}.{os.getpid()}.{threading.get_ident()}.tmp.mp3"
+        try:
+            r = subprocess.run([exe, "-hide_banner", "-loglevel", "error", "-y", "-i", crudo, "-af",
+                                f"volume={ganancia:.2f}dB,alimiter=limit=0.84:level=false,apad=pad_dur=0.15",
+                                "-ac", "1", "-codec:a", "libmp3lame", "-b:a", "128k", tmp],
+                               capture_output=True, timeout=60)
+            if r.returncode != 0 or not os.path.exists(tmp) or os.path.getsize(tmp) == 0:
+                return False
+            os.replace(tmp, destino)
+            return True
+        finally:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+    except Exception as e:
+        print(f"[tts] normalización falló: {e}", flush=True)
+        return False
+
+
+def _ruta_normalizada(texto, voz):
+    return os.path.join(CACHE_DIR, _clave(texto, voz) + "." + NORM_VER + ".mp3")
+
+
 def _ruta_en_cache(texto, voz):
-    """Ruta del mp3 de (voz, texto) si YA está en caché; None si no."""
-    path = os.path.join(CACHE_DIR, _clave(texto, voz) + ".mp3")
+    """Ruta del mp3 LISTO para servir (normalizado) de (voz, texto) si ya está; None si no."""
+    path = _ruta_normalizada(texto, voz)
     return path if os.path.exists(path) and os.path.getsize(path) > 0 else None
 
 
 def _obtener(texto, voz):
-    """Ruta del mp3 de (voz, texto): de la caché o, si falta, sintetizándolo UNA vez y guardándolo.
-    Lanza la excepción del motor si falla."""
-    path = _ruta_en_cache(texto, voz)
-    if path:
+    """Ruta del mp3 normalizado de (voz, texto). Si falta: normaliza el crudo cacheado o, si tampoco
+    hay crudo, sintetiza UNA vez. Sin ffmpeg, sirve el crudo. Lanza la excepción del motor si falla."""
+    listo = _ruta_en_cache(texto, voz)
+    if listo:
+        return listo
+    crudo = _obtener_crudo(texto, voz)
+    destino = _ruta_normalizada(texto, voz)
+    return destino if _normalizar(crudo, destino) else crudo
+
+
+def _obtener_crudo(texto, voz):
+    """mp3 tal como lo entregó el motor (caché permanente: cada frase se paga UNA vez)."""
+    path = os.path.join(CACHE_DIR, _clave(texto, voz) + ".mp3")
+    if os.path.exists(path) and os.path.getsize(path) > 0:
         return path
     fish_model = FISH_AUDIO_VOICES.get(voz)
-    path = os.path.join(CACHE_DIR, _clave(texto, voz) + ".mp3")
     audio = (_sintetizar_fish_audio(texto, fish_model) if fish_model
              else _sintetizar_polly(texto, voz))
     # Temporal ÚNICO por proceso/hilo: con ".tmp" fijo, dos workers sintetizando la misma frase a la
