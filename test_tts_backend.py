@@ -211,5 +211,7 @@ def test_normalizado_desde_crudo_sin_volver_a_sintetizar(tmp_path, monkeypatch):
     if exe:
         assert ruta.endswith("." + tts_backend.NORM_VER + ".mp3")
         assert abs(tts_backend._lufs(exe, ruta) - tts_backend.NORM_LUFS) < 1.5
+        assert not os.path.exists(crudo)   # por espacio, el crudo se borra (GUARDAR_CRUDO apagado)
+        assert tts_backend._obtener("Hola", "Mia") == ruta   # y se sigue sirviendo sin sintetizar
     else:
         assert ruta == crudo

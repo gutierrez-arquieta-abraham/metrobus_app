@@ -121,11 +121,16 @@ def _clave(texto, voz):
 # --- Normalización de volumen (EBU R128) ----------------------------------------------------
 # Cada motor entrega a un nivel distinto (Fish/Ximena ~-13 LUFS y variable entre frases, Polly/Mia
 # ~-22): con el mismo volumen multimedia del teléfono un aviso sonaba fuerte y el siguiente bajo. Se
-# guarda, además del mp3 CRUDO (lo que cobró el motor; nunca se vuelve a pedir), una copia
-# NORMALIZADA a TTS_LUFS (pico ≤ -1.5 dBFS y 150 ms de silencio al final para que el teléfono no
+# guarda una copia NORMALIZADA a TTS_LUFS (el mp3 CRUDO del motor se borra después, ver GUARDAR_CRUDO) (pico ≤ -1.5 dBFS y 150 ms de silencio al final para que el teléfono no
 # corte la última sílaba). Eso es lo que se sirve. Normalizar lo ya cacheado NO vuelve a sintetizar.
 NORM_LUFS = float(os.environ.get("TTS_LUFS", "-16"))
 NORM_VER = "n1"          # cambiarlo regenera las copias normalizadas (a partir del crudo)
+# 64 kbps mono a 24 kHz sobra para voz y ocupa la mitad que 128k (el disco del EC2 es chico: con el
+# disco lleno las frases nuevas fallaban al guardarse -- y Fish cobraba cada intento perdido).
+NORM_BITRATE = os.environ.get("TTS_BITRATE", "64k")
+# El crudo solo sirve para volver a normalizar sin re-sintetizar. Por espacio, se borra en cuanto
+# existe la copia normalizada, salvo TTS_GUARDAR_CRUDO=1.
+GUARDAR_CRUDO = os.environ.get("TTS_GUARDAR_CRUDO", "0") == "1"
 _ffmpeg_exe = None
 
 
@@ -170,7 +175,7 @@ def _normalizar(crudo, destino):
         try:
             r = subprocess.run([exe, "-hide_banner", "-loglevel", "error", "-y", "-i", crudo, "-af",
                                 f"volume={ganancia:.2f}dB,alimiter=limit=0.84:level=false,apad=pad_dur=0.15",
-                                "-ac", "1", "-codec:a", "libmp3lame", "-b:a", "128k", tmp],
+                                "-ac", "1", "-ar", "24000", "-codec:a", "libmp3lame", "-b:a", NORM_BITRATE, tmp],
                                capture_output=True, timeout=60)
             if r.returncode != 0 or not os.path.exists(tmp) or os.path.getsize(tmp) == 0:
                 return False
@@ -202,7 +207,14 @@ def _obtener(texto, voz):
         return listo
     crudo = _obtener_crudo(texto, voz)
     destino = _ruta_normalizada(texto, voz)
-    return destino if _normalizar(crudo, destino) else crudo
+    if not _normalizar(crudo, destino):
+        return crudo
+    if not GUARDAR_CRUDO:
+        try:
+            os.remove(crudo)
+        except OSError:
+            pass
+    return destino
 
 
 def _obtener_crudo(texto, voz):
