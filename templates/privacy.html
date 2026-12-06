@@ -4,7 +4,7 @@
 {% block badge %}Política de privacidad{% endblock %}
 {% block content %}
   <h1>Política de privacidad de GeoMB</h1>
-  <p class="subtitle">Última actualización: 3 de diciembre de 2026. Aplica a la app GeoMB (Android) y a
+  <p class="subtitle">Última actualización: 6 de diciembre de 2026. Aplica a la app GeoMB (Android) y a
     este sitio (geomb.duckdns.org).</p>
 
   <div class="card">
@@ -39,8 +39,8 @@
 
     <h3>Identificador de dispositivo</h3>
     <p>Al instalar la app se genera un identificador aleatorio propio de esa instalación (no está ligado al hardware
-      del teléfono ni a tu cuenta de Google). Se usa para: limitar el uso del asistente conversacional del mapa, y
-      para las alertas de proximidad de unidades guardadas que se explican abajo.</p>
+      del teléfono ni a tu cuenta de Google). Se usa para las alertas de proximidad de unidades guardadas que se explican
+      abajo y para relacionar el token de notificaciones con esa instalación.</p>
 
     <h3>Ubicación</h3>
     <p>GeoMB pide permiso de ubicación para centrar el mapa en tu posición y, si así lo decides, para avisarte
@@ -48,6 +48,22 @@
       alerta de proximidad activa</strong>, tu última ubicación conocida se envía a nuestro servidor —
       <strong>solo la más reciente, nunca un historial de recorrido</strong> — y se usa exclusivamente para calcular
       esa distancia. Si desactivas todas tus alertas, la app deja de enviar tu ubicación.</p>
+    <p>Durante un <strong>recorrido guiado</strong> (avisos de "próxima estación" y de llegada) la app sigue usando
+      tu ubicación con la pantalla apagada, siempre con una notificación visible mientras dura el recorrido; esa
+      ubicación se procesa <strong>en tu teléfono</strong> y no se envía a nuestro servidor. Puedes terminar el
+      recorrido en cualquier momento desde la notificación o la app.</p>
+
+    <h3>Datos técnicos y registros del servidor</h3>
+    <p>Como cualquier servicio en internet, cuando la app o tu navegador se conectan a geomb.duckdns.org el servidor
+      registra datos técnicos de la conexión: dirección IP, fecha y hora, recurso solicitado y tipo de app o
+      navegador. Se usan solo para seguridad, prevenir abusos y diagnosticar fallas; no se usan para identificarte
+      ni para publicidad. La app también puede registrar errores técnicos (modelo y versión de Android, versión de la
+      app y el error) para corregir fallas; con sesión iniciada se guardan junto a tu historial de uso.</p>
+
+    <h3>Traducción y procesamiento en el teléfono</h3>
+    <p>Para mostrar la app en otros idiomas se usa la traducción de Google ML Kit, que descarga el modelo del idioma
+      una vez y traduce <strong>dentro de tu teléfono</strong>; los textos no se envían a terceros. Lo mismo aplica al
+      reconocimiento de texto y de rostro de la verificación de identidad.</p>
 
     <h3>Notificaciones push (Firebase Cloud Messaging)</h3>
     <p>Usamos el token de notificaciones de tu dispositivo para mandarte: avisos de afectaciones al servicio
@@ -114,8 +130,12 @@
     <ul>
       <li><strong>Google / Firebase</strong> — autenticación (Firebase Authentication), base de datos (Firestore),
         notificaciones (Firebase Cloud Messaging), mapas (Google Maps SDK) y anuncios (AdMob).</li>
-      <li><strong>Amazon Web Services</strong> — síntesis de voz (Amazon Polly) para las locuciones de voz durante el
+      <li><strong>Amazon Web Services</strong> — síntesis de voz (Amazon Polly, voz "Mia") para las locuciones del
         recorrido guiado con voz.</li>
+      <li><strong>Fish Audio</strong> — síntesis de voz (voz "Ximena"). A los servicios de voz solo se les envía el
+        texto de la frase (p. ej. el nombre de una estación), nunca datos tuyos; nuestro servidor guarda el audio
+        resultante y lo reutiliza para todos los usuarios.</li>
+      <li><strong>Amazon Web Services (EC2)</strong> — alojamiento de nuestro servidor (geomb.duckdns.org).</li>
     </ul>
     <p class="muted">GeoMB no vende tus datos a nadie ni los comparte con terceros para fines distintos a los que
       se describen aquí.</p>
@@ -136,7 +156,50 @@
         de exceso de velocidad quedan en tu teléfono hasta que los borres.</li>
       <li>Reportes de un problema de la app: al no estar ligados a tu identidad, se conservan con fines
         estadísticos y de mejora del servicio.</li>
+      <li>Registros técnicos del servidor (IP, fecha y hora): por un periodo limitado y, como máximo, 24 meses.</li>
+      <li>Si eliminas tu cuenta, sus datos se borran en ese momento; podemos conservar solo lo que una ley nos
+        obligue a guardar, o la información que ya esté anonimizada (que no permite identificarte), con fines
+        estadísticos.</li>
     </ul>
+  </div>
+
+  <div class="card">
+    <h2>Transferencia de datos fuera de México</h2>
+    <p>Los proveedores mencionados (Google/Firebase, Amazon Web Services y Fish Audio) pueden procesar y almacenar
+      datos en servidores fuera de México, principalmente en Estados Unidos, donde las leyes de protección de datos
+      pueden ser distintas. Solo se transfieren los datos necesarios para cada función descrita en este aviso, y estos
+      proveedores aplican sus propias medidas de seguridad y privacidad. Al usar GeoMB consientes esta
+      transferencia.</p>
+  </div>
+
+  <div class="card">
+    <h2>Divulgación por obligación legal</h2>
+    <p>Solo revelaremos datos personales a una autoridad cuando una ley o un requerimiento válido de autoridad
+      competente nos obligue, o cuando sea necesario para proteger los derechos, la seguridad de las personas
+      usuarias o de terceros, o para prevenir o investigar un uso indebido de la app. Si el proyecto cambiara de
+      responsable, te avisaríamos antes de que tus datos pasen a estar sujetos a un aviso distinto.</p>
+  </div>
+
+  <div class="card">
+    <h2>Seguridad</h2>
+    <p>Las conexiones con nuestro servidor y con los proveedores van cifradas (HTTPS/TLS), la base de datos solo
+      permite a cada persona acceder a su propia información y los datos sensibles (identificación y rostro) no salen
+      de tu teléfono. Aun así, ningún método de transmisión o almacenamiento es 100 % seguro, por lo que no podemos
+      garantizar una seguridad absoluta.</p>
+  </div>
+
+  <div class="card">
+    <h2>Menores de edad</h2>
+    <p>GeoMB no está dirigida a menores de 16 años y no recopilamos a sabiendas sus datos personales. Si eres madre,
+      padre o tutor y sabes que un menor nos proporcionó datos sin tu consentimiento, escríbenos y los
+      eliminaremos.</p>
+  </div>
+
+  <div class="card">
+    <h2>Enlaces a otros sitios</h2>
+    <p>La app incluye enlaces a sitios y redes de terceros (p. ej. cuentas oficiales de las dependencias de movilidad
+      o de los colaboradores). No controlamos su contenido ni sus prácticas de privacidad; te recomendamos revisar
+      la política de cada sitio que visites.</p>
   </div>
 
   <div class="card">
@@ -157,13 +220,20 @@
 
   <div class="card">
     <h2>Tus derechos</h2>
-    <p>Puedes solicitarnos en cualquier momento acceder a tus datos, corregirlos o eliminarlos (ver arriba)
-      escribiendo a cualquiera de los correos de contacto de este aviso.</p>
+    <p>Conforme a la Ley Federal de Protección de Datos Personales en Posesión de los Particulares, puedes ejercer
+      en cualquier momento tus derechos de <strong>Acceso, Rectificación, Cancelación y Oposición (ARCO)</strong>, así
+      como <strong>revocar tu consentimiento</strong> o limitar el uso de tus datos, escribiendo a cualquiera de los
+      correos de contacto de este aviso. Indica tu nombre, el correo de tu cuenta y qué solicitas; te responderemos
+      dentro de los plazos que marca la ley. La eliminación de la cuenta puedes hacerla tú directamente (ver
+      arriba), y puedes retirar permisos (ubicación, cámara, notificaciones) desde los ajustes de Android.</p>
   </div>
 
   <div class="card">
     <h2>Cambios a este aviso</h2>
-    <p>Si cambiamos esta política, actualizaremos la fecha al inicio de esta página. Te recomendamos revisarla de
-      vez en cuando.</p>
+    <p>Si cambiamos esta política, actualizaremos la fecha al inicio de esta página y, si el cambio es importante, te
+      avisaremos dentro de la app antes de que entre en vigor. Te recomendamos revisarla de vez en cuando.</p>
+    <p class="muted">También publicamos una versión general de esta política en
+      <a href="https://www.freeprivacypolicy.com/live/5f36ca82-8e9b-4006-830f-40c1470ab37c">FreePrivacyPolicy</a>;
+      si hay diferencias, prevalece este aviso, que describe con detalle lo que hace la app.</p>
   </div>
 {% endblock %}
