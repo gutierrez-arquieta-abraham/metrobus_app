@@ -512,7 +512,11 @@ def afectaciones_mxb():
         e = {'linea': ln,
              'estado': ' / '.join(_unicos([i.get('estado', '') for i in items])),
              'lugar': ' / '.join(_unicos([i.get('lugar', '') for i in items])),
-             'info': ' · '.join(_unicos([i.get('info', '') for i in items]))}
+             'info': ' · '.join(_unicos([i.get('info', '') for i in items])),
+             # las afectaciones por separado: la app pinta una tarjeta por cada una (la fila
+             # combinada queda para clientes viejos y para la tabla/bloqueo de ruteo)
+             'partes': [{'estado': i.get('estado', ''), 'lugar': i.get('lugar', ''),
+                         'info': i.get('info', '')} for i in items]}
         if circ:
             e['circuito'] = circ
         combinado[ln] = e
