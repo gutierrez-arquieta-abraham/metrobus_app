@@ -1,24 +1,125 @@
 {% extends "base.html" %}
-{% block title %}Política de privacidad — GeoMB{% endblock %}
-{% block description %}Política de privacidad de GeoMB: qué datos se recopilan, para qué se usan, con quién se comparten y cómo eliminar tu cuenta.{% endblock %}
+{% block title %}Política de privacidad — Abraham Gutierrez Developments{% endblock %}
+{% block description %}Política de privacidad de las aplicaciones de Abraham Gutierrez Developments (GeoMB y otras): principios generales y qué datos usa cada app.{% endblock %}
 {% block badge %}Política de privacidad{% endblock %}
 {% block content %}
-  <h1>Política de privacidad de GeoMB</h1>
-  <p class="subtitle">Última actualización: 6 de diciembre de 2026. Aplica a la app GeoMB (Android) y a
-    este sitio (geomb.duckdns.org).</p>
+  <img class="dev-logo" src="/icons/dev/ag_developments_naranja_oscuro.svg" alt="Abraham Gutierrez Developments">
+  <h1>Política de privacidad</h1>
+  <p class="subtitle">Última actualización: 6 de diciembre de 2026. Aplica a todas las aplicaciones publicadas por
+    <strong>Abraham Gutierrez Developments</strong> y a sus sitios web (como geomb.duckdns.org).</p>
+
+  <div class="card">
+    <h2>Cómo leer esta política</h2>
+    <p>Está dividida en dos partes. La <strong>parte general</strong> aplica a todas nuestras aplicaciones: quién es
+      el responsable, cómo protegemos tus datos y cómo ejercer tus derechos. La <strong>parte por aplicación</strong>
+      detalla qué datos usa cada app, para qué, con quién los comparte y cómo borrarlos. Si una app dice algo más
+      específico que la parte general, para esa app prevalece lo de su sección.</p>
+    <ul class="toc">
+      <li><a href="#general">Parte general</a></li>
+      <li><a href="#apps">Por aplicación</a>:
+        <a href="#geomb">GeoMB</a></li>
+    </ul>
+  </div>
+
+  <h2 class="parte" id="general">Parte general</h2>
 
   <div class="card">
     <h2>Responsable</h2>
-    <p>GeoMB es un proyecto independiente desarrollado por <strong>Abraham Gutiérrez</strong>, estudiante del
-      Instituto Politécnico Nacional (IPN). No está afiliado oficialmente al Metrobús de la Ciudad de México, al
-      Mexibús ni al Mexicable; los datos de ubicación y tiempos de las unidades son estimaciones.</p>
-    <p>Contacto para dudas sobre privacidad o tus datos:
+    <p><strong>Abraham Gutierrez Developments</strong> es el nombre con el que Abraham Gutiérrez, estudiante del
+      Instituto Politécnico Nacional (IPN), publica sus aplicaciones de forma independiente. Es el responsable del
+      tratamiento de los datos personales que se describen en esta política.</p>
+    <p>Contacto para dudas sobre privacidad o tus datos, para cualquiera de las apps:
       <a href="mailto:agutierreza2303@alumno.ipn.mx">agutierreza2303@alumno.ipn.mx</a> o
       <a href="mailto:abraham566712@gmail.com">abraham566712@gmail.com</a>.</p>
   </div>
 
   <div class="card">
-    <h2>Qué datos recopilamos</h2>
+    <h2>Principios</h2>
+    <ul>
+      <li><strong>Solo lo necesario:</strong> cada app pide únicamente los datos y permisos que necesita para sus
+        funciones, y los usa solo para lo que se explica en su sección.</li>
+      <li><strong>Primero en tu teléfono:</strong> cuando se puede, los datos se procesan dentro de tu dispositivo y
+        no se envían a nuestros servidores (en especial los sensibles, como identificaciones o rostro).</li>
+      <li><strong>No vendemos tus datos</strong> ni los compartimos con terceros para fines distintos a los
+        descritos.</li>
+      <li><strong>Tú decides:</strong> puedes retirar permisos desde los ajustes del teléfono y borrar tu cuenta y tus
+        datos cuando quieras.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>Transferencia de datos fuera de México</h2>
+    <p>Los proveedores que usa cada app (indicados en su sección; por ejemplo Google/Firebase o Amazon Web Services)
+      pueden procesar y almacenar datos en servidores fuera de México, principalmente en Estados Unidos, donde las
+      leyes de protección de datos pueden ser distintas. Solo se transfieren los datos necesarios para cada función,
+      y estos proveedores aplican sus propias medidas de seguridad y privacidad. Al usar nuestras apps consientes
+      esta transferencia.</p>
+  </div>
+
+  <div class="card">
+    <h2>Divulgación por obligación legal</h2>
+    <p>Solo revelaremos datos personales a una autoridad cuando una ley o un requerimiento válido de autoridad
+      competente nos obligue, o cuando sea necesario para proteger los derechos, la seguridad de las personas
+      usuarias o de terceros, o para prevenir o investigar un uso indebido de las apps. Si una app cambiara de
+      responsable, te avisaríamos antes de que tus datos pasen a estar sujetos a un aviso distinto.</p>
+  </div>
+
+  <div class="card">
+    <h2>Seguridad</h2>
+    <p>Las conexiones con nuestros servidores y con los proveedores van cifradas (HTTPS/TLS), las bases de datos solo
+      permiten a cada persona acceder a su propia información y los datos sensibles se procesan en tu teléfono
+      siempre que es posible. Aun así, ningún método de transmisión o almacenamiento es 100 % seguro, por lo que no
+      podemos garantizar una seguridad absoluta.</p>
+  </div>
+
+  <div class="card">
+    <h2>Menores de edad</h2>
+    <p>Nuestras apps no están dirigidas a menores de 16 años y no recopilamos a sabiendas sus datos personales. Si
+      eres madre, padre o tutor y sabes que un menor nos proporcionó datos sin tu consentimiento, escríbenos y los
+      eliminaremos.</p>
+  </div>
+
+  <div class="card">
+    <h2>Enlaces a otros sitios</h2>
+    <p>Las apps pueden incluir enlaces a sitios y redes de terceros. No controlamos su contenido ni sus prácticas de
+      privacidad; te recomendamos revisar la política de cada sitio que visites.</p>
+  </div>
+
+  <div class="card">
+    <h2>Tus derechos</h2>
+    <p>Conforme a la Ley Federal de Protección de Datos Personales en Posesión de los Particulares, puedes ejercer
+      en cualquier momento tus derechos de <strong>Acceso, Rectificación, Cancelación y Oposición (ARCO)</strong>, así
+      como <strong>revocar tu consentimiento</strong> o limitar el uso de tus datos, escribiendo a cualquiera de los
+      correos de contacto. Indica tu nombre, la app, el correo de tu cuenta y qué solicitas; te responderemos dentro
+      de los plazos que marca la ley. Cada app explica en su sección cómo borrar tu cuenta tú directamente, y
+      puedes retirar permisos (ubicación, cámara, notificaciones) desde los ajustes de Android.</p>
+  </div>
+
+  <div class="card">
+    <h2>Cambios a esta política</h2>
+    <p>Si cambiamos esta política, actualizaremos la fecha al inicio de esta página y, si el cambio es importante, te
+      avisaremos dentro de la app correspondiente antes de que entre en vigor. Cuando publiquemos una app nueva, su
+      sección se agregará aquí antes de que esté disponible.</p>
+    <p class="muted">También publicamos una versión general de esta política en
+      <a href="https://www.freeprivacypolicy.com/live/5f36ca82-8e9b-4006-830f-40c1470ab37c">FreePrivacyPolicy</a>;
+      si hay diferencias, prevalece esta página, que describe con detalle lo que hace cada app.</p>
+  </div>
+
+  <h2 class="parte" id="apps">Por aplicación</h2>
+
+  <div class="app-head" id="geomb">
+    <img src="/icons/app/ic_launcher.webp" alt="">
+    <div><strong>GeoMB</strong><span>Android · geomb.duckdns.org — Metrobús, Mexibús y Mexicable en tiempo real</span></div>
+  </div>
+
+  <div class="card">
+    <h2>Sobre GeoMB</h2>
+    <p>GeoMB es una app independiente: no está afiliada oficialmente al Metrobús de la Ciudad de México, al Mexibús
+      ni al Mexicable, y los datos de ubicación y tiempos de las unidades son estimaciones.</p>
+  </div>
+
+  <div class="card">
+    <h2>Qué datos recopila GeoMB</h2>
 
     <h3>Cuenta (inicio de sesión)</h3>
     <p>GeoMB solo permite iniciar sesión con <strong>Google Sign-In a través de Firebase Authentication</strong> —
@@ -126,7 +227,7 @@
   </div>
 
   <div class="card">
-    <h2>Con quién se comparten estos datos</h2>
+    <h2>Con quién se comparten</h2>
     <ul>
       <li><strong>Google / Firebase</strong> — autenticación (Firebase Authentication), base de datos (Firestore),
         notificaciones (Firebase Cloud Messaging), mapas (Google Maps SDK) y anuncios (AdMob).</li>
@@ -142,7 +243,7 @@
   </div>
 
   <div class="card">
-    <h2>Cuánto tiempo conservamos tus datos</h2>
+    <h2>Cuánto tiempo se conservan</h2>
     <ul>
       <li>Datos de tu cuenta y de uso del transporte: mientras tu cuenta exista.</li>
       <li>Identificador de dispositivo, token de notificaciones, alertas de proximidad y última ubicación: mientras
@@ -164,46 +265,7 @@
   </div>
 
   <div class="card">
-    <h2>Transferencia de datos fuera de México</h2>
-    <p>Los proveedores mencionados (Google/Firebase, Amazon Web Services y Fish Audio) pueden procesar y almacenar
-      datos en servidores fuera de México, principalmente en Estados Unidos, donde las leyes de protección de datos
-      pueden ser distintas. Solo se transfieren los datos necesarios para cada función descrita en este aviso, y estos
-      proveedores aplican sus propias medidas de seguridad y privacidad. Al usar GeoMB consientes esta
-      transferencia.</p>
-  </div>
-
-  <div class="card">
-    <h2>Divulgación por obligación legal</h2>
-    <p>Solo revelaremos datos personales a una autoridad cuando una ley o un requerimiento válido de autoridad
-      competente nos obligue, o cuando sea necesario para proteger los derechos, la seguridad de las personas
-      usuarias o de terceros, o para prevenir o investigar un uso indebido de la app. Si el proyecto cambiara de
-      responsable, te avisaríamos antes de que tus datos pasen a estar sujetos a un aviso distinto.</p>
-  </div>
-
-  <div class="card">
-    <h2>Seguridad</h2>
-    <p>Las conexiones con nuestro servidor y con los proveedores van cifradas (HTTPS/TLS), la base de datos solo
-      permite a cada persona acceder a su propia información y los datos sensibles (identificación y rostro) no salen
-      de tu teléfono. Aun así, ningún método de transmisión o almacenamiento es 100 % seguro, por lo que no podemos
-      garantizar una seguridad absoluta.</p>
-  </div>
-
-  <div class="card">
-    <h2>Menores de edad</h2>
-    <p>GeoMB no está dirigida a menores de 16 años y no recopilamos a sabiendas sus datos personales. Si eres madre,
-      padre o tutor y sabes que un menor nos proporcionó datos sin tu consentimiento, escríbenos y los
-      eliminaremos.</p>
-  </div>
-
-  <div class="card">
-    <h2>Enlaces a otros sitios</h2>
-    <p>La app incluye enlaces a sitios y redes de terceros (p. ej. cuentas oficiales de las dependencias de movilidad
-      o de los colaboradores). No controlamos su contenido ni sus prácticas de privacidad; te recomendamos revisar
-      la política de cada sitio que visites.</p>
-  </div>
-
-  <div class="card">
-    <h2>Eliminar tu cuenta y tus datos</h2>
+    <h2>Eliminar tu cuenta de GeoMB y tus datos</h2>
     <p>Puedes eliminar tu cuenta y los datos asociados en cualquier momento, desde dentro de la app
       (Configuración → "Eliminar mi cuenta") o desde esta misma web, sin necesidad de abrir la app:</p>
     <p><a class="btn" href="{{ url_for('account.eliminar_cuenta_formulario') }}">Eliminar mi cuenta</a></p>
@@ -216,24 +278,5 @@
       app con sesión iniciada (lo que los vincula a tu cuenta) o hasta que desactives tus alertas manualmente. Los
       reportes de la app no se borran porque nunca estuvieron ligados a tu cuenta ni a tu dispositivo; los de
       irregularidad del servicio nunca llegaron a nuestro servidor.</p>
-  </div>
-
-  <div class="card">
-    <h2>Tus derechos</h2>
-    <p>Conforme a la Ley Federal de Protección de Datos Personales en Posesión de los Particulares, puedes ejercer
-      en cualquier momento tus derechos de <strong>Acceso, Rectificación, Cancelación y Oposición (ARCO)</strong>, así
-      como <strong>revocar tu consentimiento</strong> o limitar el uso de tus datos, escribiendo a cualquiera de los
-      correos de contacto de este aviso. Indica tu nombre, el correo de tu cuenta y qué solicitas; te responderemos
-      dentro de los plazos que marca la ley. La eliminación de la cuenta puedes hacerla tú directamente (ver
-      arriba), y puedes retirar permisos (ubicación, cámara, notificaciones) desde los ajustes de Android.</p>
-  </div>
-
-  <div class="card">
-    <h2>Cambios a este aviso</h2>
-    <p>Si cambiamos esta política, actualizaremos la fecha al inicio de esta página y, si el cambio es importante, te
-      avisaremos dentro de la app antes de que entre en vigor. Te recomendamos revisarla de vez en cuando.</p>
-    <p class="muted">También publicamos una versión general de esta política en
-      <a href="https://www.freeprivacypolicy.com/live/5f36ca82-8e9b-4006-830f-40c1470ab37c">FreePrivacyPolicy</a>;
-      si hay diferencias, prevalece este aviso, que describe con detalle lo que hace la app.</p>
   </div>
 {% endblock %}
