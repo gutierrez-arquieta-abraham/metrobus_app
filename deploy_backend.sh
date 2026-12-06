@@ -52,6 +52,12 @@ ssh -i "$KEY" "$HOST" "cp ${WEBDIR}/tts_backend.py ${WEBDIR}/tts_backend.py.bak.
 # push_metrobus.py lee en vez de raspar el mismo (ver sus comentarios de cabecera).
 scp -i "$KEY" app.py admin_afect.py push_metrobus.py admin_trazos.py admin_version.py tts_backend.py \
     metrobus_scrape_cache.py internal_metrobus_scrape.py "$HOST:${WEBDIR}/"
+# Paginas publicas: plantillas (aviso de privacidad / borrar cuenta), su blueprint, la web del mapa
+# e icons/dev (logo AG Developments del pie). Antes no se subian con este script.
+ssh -i "$KEY" "$HOST" "cp -r ${WEBDIR}/templates ${WEBDIR}/templates.bak.${TS} 2>/dev/null || true; mkdir -p ${WEBDIR}/icons/dev"
+scp -i "$KEY" account_deletion.py index.html "$HOST:${WEBDIR}/"
+scp -i "$KEY" templates/*.html "$HOST:${WEBDIR}/templates/"
+scp -i "$KEY" icons/dev/*.svg "$HOST:${WEBDIR}/icons/dev/"
 # Scraper (metrobus-push, /home/ubuntu): push_metrobus.py (escribe el estado Metrobus) +
 # metrobus_scrape_cache.py -- push_metrobus.py lo importa, y este servicio corre APARTE del web
 # (systemd metrobus-push), así que necesita su propia copia o truena el import al arrancar.
@@ -69,6 +75,8 @@ ssh -i "$KEY" "$HOST" "sudo systemctl restart metrobus-web.service metrobus-push
 echo ">> Verificacion:"
 curl -s -o /dev/null -w "     /admin/afectacion -> HTTP %{http_code}\n" "https://geomb.duckdns.org/admin/afectacion" || true
 curl -s -o /dev/null -w "     /api/tts/paquete -> HTTP %{http_code} (400 = vivo, sin textos)\n" -X POST -H "Content-Type: application/json" -d '{"textos":[]}' "https://geomb.duckdns.org/api/tts/paquete" || true
+curl -s -o /dev/null -w "     /privacy -> HTTP %{http_code}\n" "https://geomb.duckdns.org/privacy" || true
+curl -s -o /dev/null -w "     /icons/dev/ag_developments_naranja_oscuro.svg -> HTTP %{http_code}\n" "https://geomb.duckdns.org/icons/dev/ag_developments_naranja_oscuro.svg" || true
 echo "     panel actual:"; curl -s "https://geomb.duckdns.org/data/afectaciones_mexibus.json" | sed 's/^/       /'; echo
 echo ">> Tu ADMIN_TOKEN (para el celular):"
 ssh -i "$KEY" "$HOST" 'grep "^ADMIN_TOKEN=" /home/ubuntu/geomb.env | sed "s/^/     /"'

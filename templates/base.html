@@ -45,6 +45,8 @@
   .alert.ok{background:rgba(46,204,113,.12);border:1px solid rgba(46,204,113,.4);color:var(--ok);}
   footer{margin-top:32px;color:var(--muted);font-size:12px;text-align:center;}
   footer a{color:var(--muted);}
+  .dev-credit{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:12px;}
+  .dev-credit img{height:34px;width:auto;}
   @media (max-width:600px){h1{font-size:27px;} .card{padding:18px;}}
 </style>
 </head>
@@ -53,7 +55,8 @@
   <span class="badge"><span class="dot"></span>{% block badge %}GeoMB{% endblock %}</span>
   {% block content %}{% endblock %}
   <footer>GeoMB &middot; geomb.duckdns.org &middot; Proyecto independiente, no afiliado oficialmente
-    al Metrobús de la Ciudad de México, al Mexibús ni al Mexicable.</footer>
+    al Metrobús de la Ciudad de México, al Mexibús ni al Mexicable.
+    <div class="dev-credit">Desarrollado por <img src="/icons/dev/ag_developments_naranja_oscuro.svg" alt="Abraham Gutierrez Developments"></div></footer>
 </div>
 </body>
 </html>
