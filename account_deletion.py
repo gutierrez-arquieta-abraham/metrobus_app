@@ -508,6 +508,18 @@ def privacidad():
     return render_template("privacy.html")
 
 
+@account_bp.route("/terms")
+@account_bp.route("/terminos")
+def terminos():
+    return render_template("terms.html")
+
+
+@account_bp.route("/desarrollador")
+@account_bp.route("/developer")
+def desarrollador():
+    return render_template("desarrollador.html")
+
+
 @account_bp.route("/delete-account", methods=["GET"])
 def eliminar_cuenta_formulario():
     return render_template("delete_account.html", error=False)

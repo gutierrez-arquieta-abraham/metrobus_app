@@ -167,6 +167,17 @@ def test_privacy_reachable_sin_login(client):
     assert "Política de privacidad".encode("utf-8") in r.data
 
 
+def test_terminos_y_desarrollador_reachable_sin_login(client):
+    for ruta in ("/terms", "/terminos"):
+        r = client.get(ruta)
+        assert r.status_code == 200
+        assert "Términos y condiciones".encode("utf-8") in r.data
+    for ruta in ("/desarrollador", "/developer"):
+        r = client.get(ruta)
+        assert r.status_code == 200
+        assert b"Abraham Gutierrez Developments" in r.data
+
+
 def test_delete_account_form_reachable_sin_login(client):
     r = client.get("/delete-account")
     assert r.status_code == 200

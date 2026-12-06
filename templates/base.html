@@ -46,6 +46,12 @@
   footer{margin-top:32px;color:var(--muted);font-size:12px;text-align:center;}
   footer a{color:var(--muted);}
   .dev-credit{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:12px;}
+  .dev-credit{text-decoration:none;color:var(--muted);}
+  .legal{margin-top:10px;}
+  .dev-logo.grande{height:84px;}
+  .card .app-head{margin-bottom:10px;}
+  .botones{display:flex;gap:10px;flex-wrap:wrap;}
+  .botones .btn{width:auto;flex:1;text-align:center;text-decoration:none;}
   .dev-credit img{height:34px;width:auto;}
   .dev-logo{height:56px;width:auto;display:block;margin:18px 0 0;}
   h2.parte{font-size:13px;text-transform:uppercase;letter-spacing:1.4px;color:var(--muted);margin:34px 0 12px;
@@ -56,6 +62,7 @@
   .app-head span{font-size:13px;color:var(--muted);}
   .card ul.toc{list-style:none;padding:0;margin:8px 0 0;}
   .card a{color:var(--accent2);}
+  .card a.btn{color:#fff;} .card a.btn.secondary{color:var(--text);}
   @media (max-width:600px){h1{font-size:27px;} .card{padding:18px;}}
 </style>
 </head>
@@ -65,7 +72,8 @@
   {% block content %}{% endblock %}
   <footer>GeoMB &middot; geomb.duckdns.org &middot; Proyecto independiente, no afiliado oficialmente
     al Metrobús de la Ciudad de México, al Mexibús ni al Mexicable.
-    <div class="dev-credit">Desarrollado por <img src="/icons/dev/ag_developments_naranja_oscuro.svg" alt="Abraham Gutierrez Developments"></div></footer>
+    <nav class="legal"><a href="/privacy">Privacidad</a> &middot; <a href="/terms">Términos</a> &middot; <a href="/desarrollador">Desarrollador</a></nav>
+    <a class="dev-credit" href="/desarrollador">Desarrollado por <img src="/icons/dev/ag_developments_naranja_oscuro.svg" alt="Abraham Gutierrez Developments"></a></footer>
 </div>
 </body>
 </html>
