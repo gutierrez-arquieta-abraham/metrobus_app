@@ -27,6 +27,11 @@ ssh -i "$KEY" "$HOST" '
   GE=/home/ubuntu/geomb.env
   grep -q "^GOOGLE_APPLICATION_CREDENTIALS=" $GE || echo "GOOGLE_APPLICATION_CREDENTIALS=/home/ubuntu/firebase.json" >> $GE
   grep -q "^ADMIN_TOKEN=" $GE || echo "ADMIN_TOKEN=$(openssl rand -hex 24)" >> $GE
+  # Claves HMAC del Proyecto DTU (dtu_backend.py), una por firmante; independientes de ADMIN_TOKEN.
+  # Solo se crean si faltan: volver a desplegar NO las cambia (los ESP32 y la app siguen funcionando).
+  for ID in TANQUE CARRO APP; do
+    grep -q "^DTU_CLAVE_${ID}=" $GE || echo "DTU_CLAVE_${ID}=$(openssl rand -hex 32)" >> $GE
+  done
   # Caché PERMANENTE de voz (mp3 de Polly/Fish Audio): ruta fija, la misma de siempre. Nunca se borra.
   grep -q "^TTS_CACHE=" $GE || echo "TTS_CACHE=/home/ubuntu/metrobus_app/tts_cache" >> $GE
   mkdir -p /home/ubuntu/metrobus_app/tts_cache
@@ -51,7 +56,7 @@ ssh -i "$KEY" "$HOST" "cp ${WEBDIR}/tts_backend.py ${WEBDIR}/tts_backend.py.bak.
 # Metrobus del Lambda externo (geomb-metrobus-scraper-lambda, mx-central-1) y el cache que
 # push_metrobus.py lee en vez de raspar el mismo (ver sus comentarios de cabecera).
 scp -i "$KEY" app.py admin_afect.py push_metrobus.py admin_trazos.py admin_version.py tts_backend.py \
-    metrobus_scrape_cache.py internal_metrobus_scrape.py "$HOST:${WEBDIR}/"
+    metrobus_scrape_cache.py internal_metrobus_scrape.py dtu_backend.py "$HOST:${WEBDIR}/"
 # Paginas publicas: plantillas (aviso de privacidad / borrar cuenta), su blueprint, la web del mapa
 # e icons/dev (logo AG Developments del pie). Antes no se subian con este script.
 ssh -i "$KEY" "$HOST" "cp -r ${WEBDIR}/templates ${WEBDIR}/templates.bak.${TS} 2>/dev/null || true; mkdir -p ${WEBDIR}/icons/dev"
@@ -76,10 +81,14 @@ echo ">> Verificacion:"
 curl -s -o /dev/null -w "     /admin/afectacion -> HTTP %{http_code}\n" "https://geomb.duckdns.org/admin/afectacion" || true
 curl -s -o /dev/null -w "     /api/tts/paquete -> HTTP %{http_code} (400 = vivo, sin textos)\n" -X POST -H "Content-Type: application/json" -d '{"textos":[]}' "https://geomb.duckdns.org/api/tts/paquete" || true
 curl -s -o /dev/null -w "     /privacy -> HTTP %{http_code}\n" "https://geomb.duckdns.org/privacy" || true
+curl -s -o /dev/null -w "     /api/dtu/estado -> HTTP %{http_code} (401 = vivo, sin firma)\n" "https://geomb.duckdns.org/api/dtu/estado" || true
 curl -s -o /dev/null -w "     /icons/dev/ag_developments_naranja_oscuro.svg -> HTTP %{http_code}\n" "https://geomb.duckdns.org/icons/dev/ag_developments_naranja_oscuro.svg" || true
 echo "     panel actual:"; curl -s "https://geomb.duckdns.org/data/afectaciones_mexibus.json" | sed 's/^/       /'; echo
 echo ">> Tu ADMIN_TOKEN (para el celular):"
 ssh -i "$KEY" "$HOST" 'grep "^ADMIN_TOKEN=" /home/ubuntu/geomb.env | sed "s/^/     /"'
+echo ">> Claves del Proyecto DTU: TANQUE -> config.py del tanque, CARRO -> config.py del carro,"
+echo "   APP -> local.properties de la app (DTU_CLAVE_APP). No las subas a GitHub:"
+ssh -i "$KEY" "$HOST" 'grep "^DTU_CLAVE_" /home/ubuntu/geomb.env | sed "s/^/     /"'
 echo ">> Limpiando carpeta suelta /home/ubuntu/backend ..."
 ssh -i "$KEY" "$HOST" 'rm -rf /home/ubuntu/backend'
 echo ">> Listo. Abre en el celular:  https://geomb.duckdns.org/admin/afectacion"

@@ -186,6 +186,15 @@ try:
 except Exception as _e:
     print(f'[internal_metrobus_scrape] blueprint no cargado: {_e}', flush=True)
 
+# Proyecto DTU (ICE Impulsa): los ESP32 del tanque y del carro mandan JSON por HTTPS (443) a
+# POST /api/dtu/<dispositivo>; la app lo lee con GET /api/dtu/<dispositivo>/ultimo|historial.
+# Token propio DTU_TOKEN -- ver dtu_backend.py.
+try:
+    from dtu_backend import dtu_bp
+    app.register_blueprint(dtu_bp)
+except Exception as _e:
+    print(f'[dtu] blueprint no cargado: {_e}', flush=True)
+
 
 # Rechaza (426 Upgrade Required) las llamadas de una app MÁS VIEJA que la versión mínima vigente
 # (ver admin_version.py) -- cinturón y tirantes junto con el bloqueo que hace la propia app al

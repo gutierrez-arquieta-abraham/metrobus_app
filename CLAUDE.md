@@ -10,6 +10,8 @@ Sirve la web + datos en vivo + afectaciones + push FCM. Producción: `https://ge
     `/data/afectaciones_mexibus.json` (panel, ver abajo), `/data/modelos.csv`, `/health`.
   - Blueprints: `didit_backend.py` (KYC `/api/didit/*`), `tts_backend.py` (voz Polly/Fish `/api/tts` y paquete `.zip` `POST /api/tts/paquete`; caché PERMANENTE de mp3 en `TTS_CACHE` = `/home/ubuntu/metrobus_app/tts_cache`, cada frase se sintetiza una sola vez para todos los dispositivos; se sirve una copia NORMALIZADA `<clave>.n1.mp3` a `TTS_LUFS` = −16 LUFS, 64 kbps mono 24 kHz (`TTS_BITRATE`; ffmpeg de `imageio-ffmpeg`), hecha desde el crudo sin volver a sintetizar; el crudo se BORRA después por espacio salvo `TTS_GUARDAR_CRUDO=1` — `tools/compactar_tts_cache.py` hace lo mismo con lo ya guardado. **Disco del EC2 chico (6.7 GB):** lleno, las frases nuevas fallan al guardarse (502) y Fish cobra igual; journald limitado a 150 MB), `admin_afect.py` (panel afectaciones),
     `account_deletion.py` (`GET /privacy`, `GET/POST /delete-account(/confirmar)`, `POST /api/account/delete` — cumplimiento Google Play).
+  - `dtu_backend.py` (Proyecto DTU / ICE Impulsa, ajeno a GeoMB): `POST /api/dtu/<id>` y `GET /api/dtu/<id>/ultimo|historial`, `/api/dtu/estado`.
+    Firma HMAC por firmante (`DTU_CLAVE_TANQUE/CARRO/APP` en `geomb.env`, las crea `deploy_backend.sh`); SQLite `dtu.db` con tope de filas.
 - **`metrobus-push.service`** → `push_metrobus.py` en `/home/ubuntu`. Raspa el estado de Metrobús (gov) + elevadores/mantenimiento,
   empuja por FCM (topic `afectaciones`) **y escribe `metrobus_app/data/afect_metrobus.json`** (estado persistente para el panel).
 - **`mexibus-afectaciones.service`** → `mexibus_afectaciones.py` en `/opt/geomb-afect`. Sondea 3 feeds RSS.app de SITRAMYTEM →

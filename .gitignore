@@ -38,3 +38,6 @@ Thumbs.db
 data/afect_manual.json
 data/afect_metrobus.json
 data/afectaciones_mexibus.json
+
+# Lecturas del Proyecto DTU (dtu_backend.py)
+dtu.db
