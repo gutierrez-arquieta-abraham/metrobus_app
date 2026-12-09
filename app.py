@@ -78,6 +78,14 @@ except Exception as _e_push:
 # externa -- es solo SQLite, así que no necesita el mismo try/except que el bloque de arriba.
 import device_alertas
 
+# Jornada (línea, origen, destino) de cada route_id: catálogo -> GTFS estático -> aprendida del
+# tiempo real (circuitos emergentes por manifestaciones). Ver jornadas_backend.py.
+try:
+    import jornadas_backend
+    _JORNADAS_DISPONIBLE = True
+except Exception as _e_jor:
+    _JORNADAS_DISPONIBLE = False
+
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(APP_DIR, 'data')
 # Panel de afectaciones: el feed (mexibus_afectaciones) escribe FEED_AFECT; los avisos
@@ -115,6 +123,11 @@ _vehicles_json = None
 _vehicles_gz = None
 _vehicles_etag = None
 _last_update_ts = None
+# GTFS ESTÁTICO de Sonda (liga S3 de 12 h que llega en el mismo correo que la del tiempo real, o la que
+# devuelva partnerValidation): se baja cuando cambia y regenera data/jornadas.json.
+_static_url = os.environ.get('MB_STATIC_URL', '').strip() or None
+STATIC_CHECK_SECONDS = int(os.environ.get('STATIC_CHECK_SECONDS', '1800'))
+_jornadas = None
 app = Flask(__name__, static_folder=None)
 
 # Endpoints KYC (Didit): /api/didit/session, /webhook, /status. Requiere didit_backend.py + env vars.
@@ -230,6 +243,47 @@ def set_rt_url(url):
         _rt_url = url
 
 
+def set_static_url(url):
+    global _static_url
+    if not url:
+        return
+    with _state_lock:
+        _static_url = url
+
+
+def get_jornadas():
+    """Instancia única de jornadas_backend.Jornadas (perezosa); None si el módulo no cargó."""
+    global _jornadas
+    if not _JORNADAS_DISPONIBLE:
+        return None
+    if _jornadas is None:
+        try:
+            _jornadas = jornadas_backend.Jornadas(DATA_DIR)
+        except Exception as e:
+            log(f'[!] Jornadas no disponibles: {e}')
+            return None
+    return _jornadas
+
+
+def static_loop():
+    """Baja el GTFS estático cuando hay liga nueva (o cada 20 h con la misma) y regenera las jornadas."""
+    ultima, cuando = None, 0.0
+    while True:
+        try:
+            with _state_lock:
+                url = _static_url
+            jor = get_jornadas()
+            if url and jor and (url != ultima or time.time() - cuando > 20 * 3600):
+                resp = requests.get(url, timeout=120)
+                resp.raise_for_status()
+                n = jor.actualizar_estatico(resp.content)
+                ultima, cuando = url, time.time()
+                log(f'[OK] GTFS estático: {n} rutas en data/jornadas.json')
+        except Exception as e:
+            log(f'[!] Error con el GTFS estático: {e}')
+        time.sleep(STATIC_CHECK_SECONDS)
+
+
 def partner_config():
     u = os.environ.get('PARTNER_USER', '').strip()
     p = os.environ.get('PARTNER_PASS', '').strip()
@@ -260,8 +314,23 @@ def refresh_rt_url_from_api():
         log('[!] partnerValidation sin urlRealTime')
         return False
     set_rt_url(url)
+    set_static_url(_liga_estatica_api(data))
     log(f'[OK] urlRealTime renovada (expira {data.get("expirationDateTime")})')
     return True
+
+
+def _liga_estatica_api(data):
+    """Liga del GTFS estático en la respuesta de partnerValidation, si la trae (clave con 'static'/'estatic'
+       o una URL a un .zip / 'ESTATICO')."""
+    if not isinstance(data, dict):
+        return None
+    for k, v in data.items():
+        if not isinstance(v, str) or not v.startswith('http'):
+            continue
+        kl, vl = k.lower(), v.lower()
+        if 'static' in kl or 'estatic' in kl or 'estatico' in vl or '.zip' in vl.split('?')[0]:
+            return v.strip()
+    return None
 
 
 def api_refresh_loop():
@@ -304,6 +373,8 @@ def fetch_and_update(routes_by_id):
         v = entity.vehicle
         rid = v.trip.route_id
         r = routes_by_id.get(rid)
+        if r is not None and not r.get('destino'):
+            r = None
         vehicles.append({
             'id': v.vehicle.id,
             'label': v.vehicle.label,
@@ -319,6 +390,12 @@ def fetch_and_update(routes_by_id):
             'speed': v.position.speed,
             'timestamp': v.timestamp,
         })
+    jor = get_jornadas()
+    if jor is not None:
+        try:
+            jor.completar(vehicles, routes_by_id)
+        except Exception as e:
+            log(f'[!] Error completando jornadas: {e}')
     payload = json.dumps(vehicles, ensure_ascii=False)
     crudo = payload.encode('utf-8')
     gz = gzip.compress(crudo, 6)
@@ -351,6 +428,19 @@ def trigger_resend(resend_url):
     resp = requests.get(resend_url, headers=BROWSER_HEADERS, timeout=20)
     resp.raise_for_status()
     log(f'Solicitud de reenvio enviada (status {resp.status_code}).')
+
+
+def extract_static_link(html_body):
+    """Liga del GTFS estático en el correo de Sonda (texto 'estático'/'static' o archivo *ESTATICO*.zip)."""
+    anchors = re.findall(
+        r'<a[^>]+href=["\']([^"\']+)["\'][^>]*>(.*?)</a>',
+        html_body, re.IGNORECASE | re.DOTALL)
+    for href, text in anchors:
+        clean_text = re.sub('<[^<]+?>', '', text).lower()
+        h = href.lower()
+        if 'estatico' in h or 'estático' in clean_text or 'estatico' in clean_text or 'static' in clean_text:
+            return href.replace('&amp;', '&')
+    return None
 
 
 def extract_realtime_link(html_body):
@@ -393,6 +483,7 @@ def fetch_latest_realtime_link(cfg, since_uid):
             html_body = msg.get_payload(decode=True).decode(charset, errors='ignore')
         if not html_body:
             return None, latest_uid
+        set_static_url(extract_static_link(html_body))
         return extract_realtime_link(html_body), latest_uid
     finally:
         try:
@@ -731,6 +822,7 @@ def static_files(path):
 
 def start_background_workers():
     threading.Thread(target=poll_loop, daemon=True).start()
+    threading.Thread(target=static_loop, daemon=True).start()
 
     # Push (FCM): monitorea afectaciones/elevadores/mantenimiento y difunde por tema.
     if _PUSH_DISPONIBLE and os.environ.get('FIREBASE_CREDENTIALS_JSON'):

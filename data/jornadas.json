@@ -1,0 +1,534 @@
+{
+"_nota": "Jornadas por route_id (línea, estación inicial, estación final) del GTFS ESTÁTICO de Sonda (route_long_name, .title()). jornadas_backend.py lo REGENERA solo cada vez que llega un GTFS estático nuevo (liga del correo de Sonda); este es el valor inicial.",
+"fecha": "2026-12-08",
+"_nota_terminales": "terminales: por línea, las estaciones (nombre de estaciones.json) donde empieza o termina alguna ruta del GTFS estático (parada inicial/final de un viaje a ≤400 m). JornadasRt estira los extremos aprendidos a la terminal más cercana (≤3 estaciones) para no esperar a ver unidades llegando a ella.",
+"terminales": {
+"1": [
+"Buenavista",
+"Ciudad Universitaria",
+"Colonia del Valle",
+"Dr. Gálvez",
+"El Caminero",
+"Indios Verdes",
+"Insurgentes"
+],
+"2": [
+"Del Moral",
+"Etiopía",
+"Río Frío",
+"Tacubaya",
+"Tepalcates"
+],
+"3": [
+"Balderas",
+"Buenavista II",
+"Buenavista III",
+"Júpiter",
+"La Raza",
+"Pueblo Sta. Cruz Atoyac",
+"Tenayuca"
+],
+"4": [
+"Alameda Oriente",
+"Amajac",
+"Buenavista",
+"Hidalgo",
+"Pantitlán",
+"San Lázaro",
+"Terminal 1",
+"Terminal 2"
+],
+"5": [
+"La Virgen",
+"Las Bombas",
+"Preparatoria 1",
+"Río de los Remedios",
+"San Lázaro",
+"Vasco de Quiroga"
+],
+"6": [
+"Deportivo 18 de Marzo",
+"El Rosario",
+"Instituto Politécnico Nacional",
+"Villa de Aragón"
+],
+"7": [
+"Campo Marte",
+"El Ángel",
+"Garibaldi",
+"Garrido",
+"Glorieta Violeta",
+"Hamburgo",
+"Hospital Infantil La Villa",
+"Indios Verdes",
+"La Diana"
+]
+},
+"rutas": {
+"19429": [
+3,
+"Tenayuca",
+"La Raza"
+],
+"19430": [
+3,
+"La Raza",
+"Tenayuca"
+],
+"19455": [
+3,
+"Tenayuca",
+"Buenavista"
+],
+"19456": [
+3,
+"Buenavista",
+"Tenayuca"
+],
+"19457": [
+3,
+"Tenayuca",
+"Balderas"
+],
+"19458": [
+3,
+"Balderas",
+"Tenayuca"
+],
+"19459": [
+3,
+"Tenayuca",
+"Pueblo Sta. Cruz Atoyac"
+],
+"19460": [
+3,
+"Pueblo Sta. Cruz Atoyac",
+"Tenayuca"
+],
+"19470": [
+6,
+"Villa De Aragón",
+"El Rosario"
+],
+"19471": [
+6,
+"El Rosario",
+"Villa De Aragón"
+],
+"19473": [
+6,
+"Villa De Aragón",
+"IPN"
+],
+"19472": [
+6,
+"IPN",
+"Villa De Aragón"
+],
+"19474": [
+6,
+"Deportivo 18 De Marzo",
+"El Rosario"
+],
+"19475": [
+6,
+"El Rosario",
+"Deportivo 18 De Marzo"
+],
+"19492": [
+1,
+"Indios Verdes",
+"Dr. Gálvez"
+],
+"19491": [
+1,
+"Dr. Gálvez",
+"Indios Verdes"
+],
+"19494": [
+1,
+"Indios Verdes",
+"Insurgentes"
+],
+"19493": [
+1,
+"Insurgentes",
+"Indios Verdes"
+],
+"19497": [
+1,
+"Buenavista",
+"El Caminero"
+],
+"19498": [
+1,
+"El Caminero",
+"Buenavista"
+],
+"19499": [
+1,
+"Indios Verdes",
+"El Caminero"
+],
+"19500": [
+1,
+"El Caminero",
+"Indios Verdes"
+],
+"19515": [
+4,
+"Buenavista",
+"San Lázaro Ote"
+],
+"19516": [
+4,
+"San Lázaro Ote",
+"Buenavista"
+],
+"19517": [
+4,
+"Buenavista",
+"San Lázaro Pte"
+],
+"19518": [
+4,
+"San Lázaro Pte",
+"Buenavista"
+],
+"19519": [
+4,
+"Pantitlán",
+"Hidalgo"
+],
+"19520": [
+4,
+"Hidalgo",
+"Pantitlán"
+],
+"19522": [
+4,
+"Alameda Ote",
+"Hidalgo"
+],
+"19523": [
+4,
+"Hidalgo",
+"Alameda Ote"
+],
+"19553": [
+5,
+"San Lázaro Nte",
+"Río De Los Remedios"
+],
+"19555": [
+5,
+"Las Bombas",
+"San Lázaro Sur"
+],
+"19556": [
+5,
+"San Lázaro Sur",
+"Preparatoria 1"
+],
+"19557": [
+5,
+"Preparatoria 1",
+"San Lázaro Sur"
+],
+"19559": [
+5,
+"Río De Los Remedios",
+"Preparatoria 1"
+],
+"19558": [
+5,
+"Preparatoria 1",
+"Río De Los Remedios"
+],
+"19563": [
+2,
+"Tepalcates",
+"Tacubaya"
+],
+"19562": [
+2,
+"Tacubaya",
+"Tepalcates"
+],
+"19564": [
+2,
+"Tepalcates",
+"Etiopía L3"
+],
+"19565": [
+2,
+"Etiopía L3",
+"Tepalcates"
+],
+"19566": [
+2,
+"Tepalcates",
+"Col. Del Valle"
+],
+"19567": [
+2,
+"Col. Del Valle",
+"Tepalcates"
+],
+"19576": [
+7,
+"Indios Verdes",
+"Campo Marte"
+],
+"19577": [
+7,
+"Campo Marte",
+"Indios Verdes"
+],
+"19578": [
+7,
+"Hospital Infantil",
+"Campo Marte"
+],
+"19579": [
+7,
+"Campo Marte",
+"Hospital Infantil"
+],
+"19582": [
+7,
+"Indios Verdes",
+"La Diana"
+],
+"19583": [
+7,
+"La Diana",
+"Indios Verdes"
+],
+"19584": [
+7,
+"Indios Verdes",
+"Hamburgo"
+],
+"26882": [
+1,
+"Colonia Del Valle",
+"Dr. Gálvez"
+],
+"26884": [
+1,
+"Insurgentes Oriente",
+"Buenavista Sur"
+],
+"26885": [
+1,
+"Colonia Del Valle",
+"El Caminero"
+],
+"26888": [
+1,
+"Ciudad Universitaria",
+"El Caminero"
+],
+"26889": [
+2,
+"Río Frio",
+"Colonia Del Valle"
+],
+"26890": [
+2,
+"Colonia Del Valle",
+"Del Moral"
+],
+"26891": [
+2,
+"Río Frio",
+"Tacubaya"
+],
+"26892": [
+2,
+"Tacubaya",
+"Del Moral"
+],
+"26895": [
+3,
+"Júpiter",
+"Buenavista L3 Norte"
+],
+"26899": [
+3,
+"Júpiter",
+"Pueblo Sta. Cruz Atoyac"
+],
+"26901": [
+5,
+"Vasco De Quiroga",
+"San Lázaro Nte"
+],
+"26903": [
+5,
+"La Virgen",
+"Preparatoria 1"
+],
+"26906": [
+7,
+"Hamburgo",
+"Garibaldi"
+],
+"26908": [
+5,
+"Las Bombas",
+"Preparatoria 1"
+],
+"26909": [
+7,
+"Garrido",
+"Campo Marte"
+],
+"27054": [
+4,
+"Amajac",
+"AICM"
+],
+"27055": [
+4,
+"AICM",
+"Amajac"
+],
+"27056": [
+4,
+"Buenavista",
+"AICM"
+],
+"27057": [
+4,
+"AICM",
+"Buenavista"
+],
+"19909": [
+7,
+"Garibaldi",
+"Campo Marte"
+],
+"19908": [
+7,
+"Campo Marte",
+"Garibaldi"
+],
+"19957": [
+7,
+"Hospital Infantil",
+"La Diana"
+],
+"19956": [
+7,
+"La Diana",
+"Hospital Infantil"
+],
+"19958": [
+7,
+"Indios Verdes",
+"La Diana"
+],
+"19959": [
+7,
+"La Diana",
+"Indios Verdes"
+],
+"19984": [
+1,
+"Rojo Gómez",
+"Dr. Gálvez"
+],
+"19983": [
+1,
+"Dr. Gálvez",
+"Rojo Gómez"
+],
+"19997": [
+1,
+"Indios Verdes",
+"Col. Del Valle"
+],
+"20016": [
+1,
+"Tepalcates",
+"Col. Del Valle"
+],
+"20015": [
+1,
+"Col. Del Valle",
+"Tepalcates"
+],
+"20211": [
+5,
+"Río De Los Remedios",
+"Las Bombas"
+],
+"20212": [
+5,
+"Las Bombas",
+"Río De Los Remedios"
+],
+"20264": [
+2,
+"Alameda Tacubaya",
+"París"
+],
+"20263": [
+2,
+"París",
+"Alameda Tacubaya"
+],
+"20295": [
+1,
+"Indios Verdes",
+"Pueblo Sta Cruz Atoyac"
+],
+"20296": [
+1,
+"Pueblo Sta Cruz Atoyac",
+"Indios Verdes"
+],
+"20439": [
+2,
+"Alameda Tacubaya",
+"Glorieta Cuitláhuac Sur"
+],
+"20440": [
+2,
+"Glorieta Cuitláhuac Sur",
+"Alameda Tacubaya"
+],
+"27371": [
+4,
+"Terminal 2",
+"Terminal 1"
+],
+"27372": [
+4,
+"Terminal 1",
+"Terminal 2"
+],
+"26268": [
+4,
+"Buenavista",
+"San Lázaro Ote"
+],
+"26269": [
+4,
+"San Lázaro Ote",
+"Buenavista"
+],
+"26270": [
+4,
+"Buenavista",
+"San Lázaro Pte"
+],
+"26271": [
+4,
+"San Lázaro Pte",
+"Buenavista"
+]
+}
+}

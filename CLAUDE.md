@@ -17,6 +17,15 @@ Sirve la web + datos en vivo + afectaciones + push FCM. Producción: `https://ge
 
 nginx (Certbot/Let's Encrypt) termina el TLS y hace proxy a gunicorn. `firebase.json` y llaves viven **solo en el EC2**.
 
+## Jornadas por route_id (letrero de las unidades)
+`jornadas_backend.py` completa `line`/`origen`/`destino` de **cada** unidad de `/data/vehicles.json` (la app solo lo consume):
+1. `data/routes.json` (catálogo con trazo) → 2. `data/jornadas.json` (todas las rutas del **GTFS estático** de Sonda; se
+regenera solo cuando llega liga nueva del estático — correo de Sonda o `partnerValidation` — o `MB_STATIC_URL`) →
+3. **aprendido del tiempo real** para route_id que no vienen en ningún catálogo = **circuitos emergentes** por manifestaciones
+(salen con `"emergente": true`; se borra al cambiar de día CDMX; reaprende en 1–2 min). Estado en `data/jornadas_rt.json`
+(ignorado en git). Datos: `data/jornadas_estaciones.json` (estaciones L1–L7 de la app) y `data/patios.json` (unidades guardadas
+no enseñan); regenerarlos si cambian en la app. Tests: `test_jornadas_backend.py`.
+
 ## Panel de afectaciones = fusión al vuelo (no archivo estático)
 `app.py` calcula `/data/afectaciones_mexibus.json` en **cada request**, mezclando por línea 3 fuentes:
 1. Feed Mexibús — `AFECT_MXB_OUT` (= `data/afectaciones_mexibus.json`, lo escribe `mexibus_afectaciones.py`).
