@@ -23,8 +23,8 @@ Excepciones: /data/acceso.json y la eliminación de cuenta (/api/account/delete,
 que siempre se permiten (derecho de cancelación de datos).
 
 Ante cualquier duda (archivo ausente o corrupto) NO se bloquea a nadie.
-La IP se toma de X-Real-IP (la pone nginx) o, si no, de la ÚLTIMA entrada de X-Forwarded-For
-(la que agrega nginx; las anteriores las puede inventar el cliente).
+La IP se toma de la ÚLTIMA entrada de X-Forwarded-For (la que fija/agrega nginx; las anteriores las
+puede inventar el cliente) o, si no viene, de X-Real-IP.
 """
 
 import collections
@@ -96,13 +96,16 @@ def _guardar(datos):
 
 
 def ip_cliente(req=None):
+    """IP real del cliente. Primero la ÚLTIMA entrada de X-Forwarded-For: el nginx del EC2 la fija con
+       $remote_addr (sobrescribe lo que mande el cliente) y, con $proxy_add_x_forwarded_for, la agrega al
+       final. X-Real-IP solo como respaldo: ese nginx NO lo pone, así que podría venir inventado."""
     req = req or request
-    real = (req.headers.get("X-Real-IP") or "").strip()
-    if real:
-        return real
     xff = [p.strip() for p in (req.headers.get("X-Forwarded-For") or "").split(",") if p.strip()]
     if xff:
         return xff[-1]
+    real = (req.headers.get("X-Real-IP") or "").strip()
+    if real:
+        return real
     return req.remote_addr or ""
 
 

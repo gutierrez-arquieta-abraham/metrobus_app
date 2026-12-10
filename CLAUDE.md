@@ -19,8 +19,9 @@ nginx (Certbot/Let's Encrypt) termina el TLS y hace proxy a gunicorn. `firebase.
 
 ## Jornadas por route_id (letrero de las unidades)
 `jornadas_backend.py` completa `line`/`origen`/`destino` de **cada** unidad de `/data/vehicles.json` (la app solo lo consume):
-1. `data/routes.json` (catálogo con trazo) → 2. `data/jornadas.json` (todas las rutas del **GTFS estático** de Sonda; se
-regenera solo cuando llega liga nueva del estático — correo de Sonda o `partnerValidation` — o `MB_STATIC_URL`) →
+1. `data/routes.json` (catálogo con trazo) → 2. `data/jornadas.json` (todas las rutas del **GTFS estático** de Sonda; lo
+genera el server, como mucho cada 6 h, con la liga del correo de Sonda, `partnerValidation` o `MB_STATIC_URL`; **ignorado en git**,
+semilla versionada en `data/jornadas_inicial.json`) →
 3. **aprendido del tiempo real** para route_id que no vienen en ningún catálogo = **circuitos emergentes** por manifestaciones
 (salen con `"emergente": true`; se borra al cambiar de día CDMX; reaprende en 1–2 min). Estado en `data/jornadas_rt.json`
 (ignorado en git). Datos: `data/jornadas_estaciones.json` (estaciones L1–L7 de la app) y `data/patios.json` (unidades guardadas
@@ -48,8 +49,9 @@ Panel `https://geomb.duckdns.org:8443/admin/bloqueos` (mismo mTLS): bloquea un *
 de la instalación) o una **red** (IP o CIDR, máximo /16; nunca privadas/loopback). `gate_bloqueos` (before_request) responde
 **403 `{"error":"acceso_bloqueado","motivo"}`** a `/data/*` y `/api/*`; libres siempre `/data/acceso.json`, `/data/version.json` y
 `/api/account/delete`. La app consulta `/data/acceso.json` al arrancar (`AccesoBloqueado`) y muestra un aviso fijo. Datos en
-`data/bloqueos.json`; "vistos recientemente" solo en memoria. La IP sale de `X-Real-IP` (nginx debe ponerlo:
-`proxy_set_header X-Real-IP $remote_addr;`) o de la última entrada de `X-Forwarded-For`. Tests: `test_admin_bloqueos.py`.
+`data/bloqueos.json`; "vistos recientemente" solo en memoria. La IP sale de la última entrada de `X-Forwarded-For` (el nginx
+del EC2 la fija con `$remote_addr`, config en `sites-available/geomb` y `geomb-admin`); `X-Real-IP` solo de respaldo (nginx no
+lo pone: podría venir del cliente). Tests: `test_admin_bloqueos.py`.
 Base legal: Términos → "Usos no permitidos", "Cita de la fuente", "Actualizaciones obligatorias", "Suspensión y bloqueo".
 
 ## Caducidad de afectaciones

@@ -290,14 +290,17 @@ def get_jornadas():
 
 
 def static_loop():
-    """Baja el GTFS estático cuando hay liga nueva (o cada 20 h con la misma) y regenera las jornadas."""
+    """Baja el GTFS estático (como mucho cada 6 h) y regenera las jornadas."""
     ultima, cuando = None, 0.0
     while True:
         try:
             with _state_lock:
                 url = _static_url
             jor = get_jornadas()
-            if url and jor and (url != ultima or time.time() - cuando > 20 * 3600):
+            # partnerValidation entrega una liga firmada NUEVA cada ~9 min aunque el archivo sea el mismo:
+            # con liga nueva, solo si ya pasaron 6 h; con la misma, cada 20 h.
+            pasado = time.time() - cuando
+            if url and jor and ((url != ultima and pasado > 6 * 3600) or pasado > 20 * 3600):
                 resp = requests.get(url, timeout=120)
                 resp.raise_for_status()
                 n = jor.actualizar_estatico(resp.content)

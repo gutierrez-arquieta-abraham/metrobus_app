@@ -402,7 +402,9 @@ class Jornadas:
         return {int(n): [(e[0], float(e[1]), float(e[2])) for e in ests] for n, ests in d.items()}
 
     def _leer_jornadas(self):
-        d = self._leer_json('jornadas.json', {})
+        # jornadas.json lo (re)escribe el server con cada GTFS estático (ignorado en git); la primera vez
+        # se parte de jornadas_inicial.json (versionado).
+        d = self._leer_json('jornadas.json', None) or self._leer_json('jornadas_inicial.json', {})
         rutas = {k: list(v) for k, v in (d.get('rutas') or {}).items()}
         terminales = {int(n): set(v) for n, v in (d.get('terminales') or {}).items()}
         return rutas, terminales
@@ -423,7 +425,7 @@ class Jornadas:
         with self._lock:
             self.rutas = rutas
             self.terminales = {n: set(v) for n, v in terminales.items()}
-        previo = self._leer_json('jornadas.json', {})
+        previo = self._leer_json('jornadas.json', None) or self._leer_json('jornadas_inicial.json', {})
         previo.update({'actualizado': int(time.time()), 'rutas': rutas,
                        'terminales': {str(n): v for n, v in sorted(terminales.items())}})
         self._escribir('jornadas.json', previo)

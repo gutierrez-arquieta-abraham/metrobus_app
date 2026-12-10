@@ -61,6 +61,9 @@ def test_bloqueo_por_red_cidr_con_ip_de_nginx():
     # X-Forwarded-For: cuenta la última entrada (la que agrega nginx), no la que inventa el cliente
     assert _c().get("/data/routes.json", headers={"X-Forwarded-For": "201.141.10.5, 8.8.8.8"}).status_code != 403
     assert _c().get("/data/routes.json", headers={"X-Forwarded-For": "8.8.8.8, 201.141.10.5"}).status_code == 403
+    # X-Real-IP inventado por el cliente no gana a la IP que pone nginx en X-Forwarded-For
+    assert _c().get("/data/routes.json", headers={"X-Real-IP": "9.9.9.9",
+                                                  "X-Forwarded-For": "201.141.10.5"}).status_code == 403
     # páginas públicas (privacidad/términos) nunca se bloquean
     assert _c().get("/privacy", headers={"X-Real-IP": "201.141.10.77"}).status_code != 403
     _guardar(accion="quitar", tipo="red", valor="201.141.10.0/24")

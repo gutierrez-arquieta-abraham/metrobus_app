@@ -42,3 +42,4 @@ data/afectaciones_mexibus.json
 # Estado aprendido por jornadas_backend.py (se regenera solo)
 data/jornadas_rt.json
 data/*.tmp
+data/jornadas.json
