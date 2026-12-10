@@ -5,7 +5,7 @@
 {% block content %}
   <img class="dev-logo" src="/icons/dev/ag_developments_naranja_oscuro.svg" alt="Abraham Gutierrez Developments">
   <h1>Política de privacidad</h1>
-  <p class="subtitle">Última actualización: 6 de diciembre de 2026. Aplica a todas las aplicaciones publicadas por
+  <p class="subtitle">Última actualización: 10 de diciembre de 2026. Aplica a todas las aplicaciones publicadas por
     <strong>Abraham Gutierrez Developments</strong> y a sus sitios web (como geomb.duckdns.org).</p>
 
   <div class="card">
@@ -142,7 +142,10 @@
     <h3>Identificador de dispositivo</h3>
     <p>Al instalar la app se genera un identificador aleatorio propio de esa instalación (no está ligado al hardware
       del teléfono ni a tu cuenta de Google). Se usa para las alertas de proximidad de unidades guardadas que se explican
-      abajo y para relacionar el token de notificaciones con esa instalación.</p>
+      abajo, para relacionar el token de notificaciones con esa instalación y, por <strong>seguridad</strong>, para
+      aplicar un bloqueo de acceso a esa instalación cuando se incumplen los
+      <a href="/terms">Términos y condiciones</a> (sección "Suspensión y bloqueo"). La app lo envía junto con su
+      versión en sus consultas a nuestro servidor.</p>
 
     <h3>Ubicación</h3>
     <p>GeoMB pide permiso de ubicación para centrar el mapa en tu posición y, si así lo decides, para avisarte
@@ -158,8 +161,11 @@
     <h3>Datos técnicos y registros del servidor</h3>
     <p>Como cualquier servicio en internet, cuando la app o tu navegador se conectan a geomb.duckdns.org el servidor
       registra datos técnicos de la conexión: dirección IP, fecha y hora, recurso solicitado y tipo de app o
-      navegador. Se usan solo para seguridad, prevenir abusos y diagnosticar fallas; no se usan para identificarte
-      ni para publicidad. La app también puede registrar errores técnicos (modelo y versión de Android, versión de la
+      navegador. Se usan solo para seguridad, prevenir abusos (incluido el <strong>bloqueo por red</strong> de una
+      dirección IP o rango desde donde se use la información sin autorización) y diagnosticar fallas; no se usan
+      para identificarte ni para publicidad. Para poder aplicar un bloqueo, el servidor guarda <strong>solo en
+      memoria</strong> la lista de los últimos dispositivos e IP que se conectaron, que se borra cada vez que se
+      reinicia. La app también puede registrar errores técnicos (modelo y versión de Android, versión de la
       app y el error) para corregir fallas; con sesión iniciada se guardan junto a tu historial de uso.</p>
 
     <h3>Traducción y procesamiento en el teléfono</h3>
@@ -259,6 +265,8 @@
       <li>Reportes de un problema de la app: al no estar ligados a tu identidad, se conservan con fines
         estadísticos y de mejora del servicio.</li>
       <li>Registros técnicos del servidor (IP, fecha y hora): por un periodo limitado y, como máximo, 24 meses.</li>
+      <li>Identificadores de dispositivo y direcciones IP bloqueados (con el motivo y la fecha del bloqueo): mientras
+        el bloqueo esté vigente; se borran al levantarlo.</li>
       <li>Si eliminas tu cuenta, sus datos se borran en ese momento; podemos conservar solo lo que una ley nos
         obligue a guardar, o la información que ya esté anonimizada (que no permite identificarte), con fines
         estadísticos.</li>

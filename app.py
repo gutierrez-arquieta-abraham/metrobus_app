@@ -178,6 +178,17 @@ except Exception as _e:
     _ADMIN_VERSION_DISPONIBLE = False
     print(f'[admin_version] blueprint no cargado: {_e}', flush=True)
 
+# Bloqueo de acceso por dispositivo (X-Device-ID) y por red (IP/CIDR): GET /admin/bloqueos,
+# POST /admin/bloqueos/guardar, GET /data/acceso.json -- ver admin_bloqueos.py. El
+# 'before_request' gate_bloqueos de abajo rechaza (403) /data/* y /api/* de los bloqueados.
+try:
+    import admin_bloqueos
+    app.register_blueprint(admin_bloqueos.admin_bloqueos_bp)
+    _ADMIN_BLOQUEOS_DISPONIBLE = True
+except Exception as _e:
+    _ADMIN_BLOQUEOS_DISPONIBLE = False
+    print(f'[admin_bloqueos] blueprint no cargado: {_e}', flush=True)
+
 # Política de privacidad + eliminación de cuenta: GET /privacy, GET/POST /delete-account(/confirmar),
 # POST /api/account/delete. Requiere account_deletion.py + firebase-admin (ya es dependencia del push).
 # Se importa el MÓDULO completo (no solo account_bp): device_registrar_token() de abajo reusa su
@@ -208,6 +219,19 @@ except Exception as _e:
 # excluye SIEMPRE (el panel es para el staff, nunca para el cliente Android, pase lo que pase en
 # ese header) y /data/version.json también -- la app necesita poder leer ESE endpoint SIEMPRE
 # para enterarse de por qué la bloquearon.
+@app.before_request
+def gate_bloqueos():
+    """403 a /data/* y /api/* de un dispositivo o red bloqueados (ver admin_bloqueos.py). Nunca
+       rompe una petición por un error propio: ante cualquier excepción, deja pasar."""
+    if not _ADMIN_BLOQUEOS_DISPONIBLE:
+        return None
+    try:
+        motivo = admin_bloqueos.gate()
+    except Exception:
+        return None
+    return admin_bloqueos.respuesta_bloqueo(motivo) if motivo else None
+
+
 @app.before_request
 def gate_version_minima():
     if (not _ADMIN_VERSION_DISPONIBLE or request.path == '/data/version.json'

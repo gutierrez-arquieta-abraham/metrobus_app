@@ -58,7 +58,7 @@ ssh -i "$KEY" "$HOST" "cp -r ${WEBDIR}/templates ${WEBDIR}/templates.bak.${TS} 2
 scp -i "$KEY" account_deletion.py index.html "$HOST:${WEBDIR}/"
 # Jornadas por route_id (letrero de TODAS las unidades, ver jornadas_backend.py): el módulo + sus datos.
 # data/jornadas.json lo regenera el server con cada GTFS estático: solo se sube si aún no existe.
-scp -i "$KEY" jornadas_backend.py "$HOST:${WEBDIR}/"
+scp -i "$KEY" jornadas_backend.py admin_bloqueos.py "$HOST:${WEBDIR}/"
 scp -i "$KEY" data/jornadas_estaciones.json data/patios.json "$HOST:${WEBDIR}/data/"
 scp -i "$KEY" data/jornadas.json "$HOST:/tmp/jornadas.json"
 ssh -i "$KEY" "$HOST" "[ -f ${WEBDIR}/data/jornadas.json ] || cp /tmp/jornadas.json ${WEBDIR}/data/jornadas.json; rm -f /tmp/jornadas.json"

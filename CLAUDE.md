@@ -43,6 +43,15 @@ El manual **gana** mientras no venza. Si una línea trae varias afectaciones a l
   para que no se pueda falsear el header. El cliente importa `geomb-admin.p12` (llave dedicada, NO la .jks de firma del APK).
   Flask confía en `X-Client-Verify: SUCCESS` (lo pone nginx). `ADMIN_TOKEN` solo como respaldo local. Puerto 8443 abierto en el SG de AWS.
 
+## Bloqueos por dispositivo y red (`admin_bloqueos.py`)
+Panel `https://geomb.duckdns.org:8443/admin/bloqueos` (mismo mTLS): bloquea un **dispositivo** (header `X-Device-ID`, ID aleatorio
+de la instalación) o una **red** (IP o CIDR, máximo /16; nunca privadas/loopback). `gate_bloqueos` (before_request) responde
+**403 `{"error":"acceso_bloqueado","motivo"}`** a `/data/*` y `/api/*`; libres siempre `/data/acceso.json`, `/data/version.json` y
+`/api/account/delete`. La app consulta `/data/acceso.json` al arrancar (`AccesoBloqueado`) y muestra un aviso fijo. Datos en
+`data/bloqueos.json`; "vistos recientemente" solo en memoria. La IP sale de `X-Real-IP` (nginx debe ponerlo:
+`proxy_set_header X-Real-IP $remote_addr;`) o de la última entrada de `X-Forwarded-For`. Tests: `test_admin_bloqueos.py`.
+Base legal: Términos → "Usos no permitidos", "Cita de la fuente", "Actualizaciones obligatorias", "Suspensión y bloqueo".
+
 ## Caducidad de afectaciones
 `MXB_ESTADO_TTL` (min, default 420 = 7 h; usar 300–540 para 5–9 h) **y tope duro a las 23:59 CDMX** del día del post
 (`_fin_del_dia_local`, `zoneinfo America/Mexico_City`). Aplica al feed Mexibús, al estado Metrobús y a los overrides manuales.
