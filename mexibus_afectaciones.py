@@ -208,7 +208,10 @@ def lineas_en_texto(tn: str):
 def estado_de(tn: str) -> str:
     if re.search(r"restablec|reanud|normaliz|opera con normalidad|se libera el paso|libera la circulacion|circulacion liberada", tn):
         return "Servicio restablecido"
-    if re.search(r"realiza circuito|se realiza circuito|\bcircuito\b", tn):
+    # "se realizan circuitos" (plural) también: antes solo casaba "circuito" en singular y el aviso
+    # real de L3 Palacio Municipal (11-dic-2026) salía como "Afectación en el servicio" genérica.
+    # Se excluye la vialidad "Circuito Exterior Mexiquense" (misma regla que la app).
+    if re.search(r"realiza circuito|se realiza circuito|\bcircuitos?\b(?!\s+exterior\s+mexiquense)", tn):
         return "Servicio parcial"   # el circuito manda sobre 'suspende': la línea corre parcial
     if re.search(r"suspend|sin servicio|cierre total|se cierra", tn):
         return "Sin servicio"
@@ -270,6 +273,9 @@ def segmentos_circuito(texto: str):
         ln = ln.strip(" .")
         if not ln or ln.startswith("#") or "circuito" in ln.lower():
             continue
+        # Quita emojis/viñetas al inicio ("🚍 Chimalhuacán - Sor Juana"): sin esto el tramo no casaba
+        # y la app no sabía qué parte de la línea sí opera (misma regla que la app).
+        ln = re.sub(r"^[^A-Za-zÁÉÍÓÚÑáéíóúñ0-9]+", "", ln)
         m = re.match(r"^([A-Za-zÁÉÍÓÚÑáéíóúñ0-9.\s]{3,32}?)\s+-\s+([A-Za-zÁÉÍÓÚÑáéíóúñ0-9.\s]{3,32}?)$", ln)
         if m:
             segs.append([m.group(1).strip(), m.group(2).strip()])

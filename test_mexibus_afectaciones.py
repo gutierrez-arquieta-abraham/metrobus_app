@@ -48,7 +48,7 @@ def test_cuenta_mexibus_4_post_real_sin_mencionar_mexibus():
     r = m.parse_post(texto, linea_feed=104)
     assert len(r) == 1
     assert r[0]["linea"] == "104"
-    assert r[0]["estado"] == "Sin servicio"
+    assert r[0]["estado"] == "Servicio parcial"   # el circuito manda sobre "suspende" (igual que la app)
 
 
 def test_feed_l1_facebook_bloqueo_y_transito_lento():
@@ -112,3 +112,21 @@ def test_lugar_sin_prefijo_estacion_e_info_sin_hora():
     assert m.lugar_de("trabajos de reencarpetamiento a la altura de la estación Nuevo Laredo, se presenta "
                       "retraso en el servicio") == "Nuevo Laredo"
     assert m.info_de("2:32 p.m.  , debido al intenso tráfico en la zona de Río Churubusco").startswith("debido")
+
+
+def test_l3_bloqueo_con_circuitos_y_emoji():
+    # Caso real (11-dic-2026): "se realizan circuitos" en plural y cada tramo con 🚍 al inicio.
+    texto = ("#MexibusLinea3, debido a bloqueo por manifestantes a la altura de Palacio Municipal, "
+             "se realizan circuitos:\n🚍 Chimalhuacán - Sor Juana\n🚍 Pantitlan - Adolfo López Mateos\n"
+             "#MexibusInforma")
+    r = m.parse_post(texto)
+    assert len(r) == 1 and r[0]["linea"] == "103"
+    assert r[0]["estado"] == "Servicio parcial"
+    assert r[0]["lugar"] == "Palacio Municipal"
+    assert r[0]["circuito"] == [["Chimalhuacán", "Sor Juana"], ["Pantitlan", "Adolfo López Mateos"]]
+
+
+def test_circuito_exterior_mexiquense_no_es_circuito():
+    r = m.parse_post("#MexibusLinea1, retraso por tránsito en Circuito Exterior Mexiquense")
+    assert r[0]["estado"] == "Retraso en el servicio"
+
