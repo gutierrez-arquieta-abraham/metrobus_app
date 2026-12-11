@@ -130,3 +130,22 @@ def test_circuito_exterior_mexiquense_no_es_circuito():
     r = m.parse_post("#MexibusLinea1, retraso por tránsito en Circuito Exterior Mexiquense")
     assert r[0]["estado"] == "Retraso en el servicio"
 
+
+
+def test_historico_falsos_positivos_y_lugares():
+    # Reportes de estación sin problema (feed de L1): nada que avisar.
+    assert m.parse_post("17:38\nINSURGENTES\nTránsito cordial", linea_feed=101) == []
+    # Promociones de Mexicable: ni Mexicable ni (por "#Mexicable L1") Mexibús L1.
+    assert m.parse_post("¡Cumplimos 10 años conectando historias ! GRACIAS por tu confianza diaria. "
+                        "Seguiremos trabajando para darte el viaje que mereces. #Mexicable L1 #Ecatepec") == []
+    assert m.parse_post("Santa regresa este año del 12 al 25 de Diciembre al Pasaje Comercial Mexicable "
+                        "en la Estación 4 Tablas del Pozo") == []
+    # Un aviso real de Mexicable se sigue detectando.
+    r = m.parse_post("La Línea Roja de #Mexicable iniciará este 18 de Julio su #MantenimientoAnual")
+    assert [a["linea"] for a in r] == ["201"]
+    # "Bloqueo en Adolfo López" (feed de L1) sigue siendo afectación.
+    assert m.parse_post("17:58 Bloqueo en Adolfo López", linea_feed=101)[0]["linea"] == "101"
+    # Árbol caído en L3A: la vialidad sale como lugar.
+    r = m.parse_post("#MexibusLinea3 , #ampliación debido a caida d árbol caido en av. Arca de Noé, "
+                     "se continua con ruta alterna. #MexibusInforma")
+    assert r[0]["linea"] == "113" and r[0]["lugar"] == "av. Arca de Noé"

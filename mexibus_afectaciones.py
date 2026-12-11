@@ -185,11 +185,21 @@ _ETIQUETAS_COD = {cod: lab for _, cod, lab in LINEA_COD}
 # con la etiqueta real ("L4", "3A", "MXC L1") en vez de tener que saber el entero interno.
 _COD_POR_ETIQUETA = {_norm(lab): cod for cod, lab in _ETIQUETAS_COD.items()}
 
+# Palabras de incidente: sin alguna, un post que solo cae en "Afectación en el servicio" es promoción.
+_INCIDENTE = (r"bloque|accident|manifest|percance|falla|cierre|cerrad|obra|trabajo|inundac|encharc|charco"
+              r"|choque|incend|mantenimiento|evento|arbol|ruta alterna|desvi|lluvia|marcha|caravana"
+              r"|contingencia|interrump|afectac|obstru|invade|descompu|averi|horario")
+
 def lineas_en_texto(tn: str):
     enc = {}
     for rx, cod, lab in LINEA_COD:
         if re.search(rx, tn):
             enc.setdefault(cod, lab)
+    # "#Mexicable L1" es la línea 1 de Mexicable, no Mexibús L1: si el texto no dice "mexibus",
+    # quita la troncal de Mexibús del mismo número que se coló por el patrón corto "l1"/"linea 1".
+    if "mexibus" not in tn:
+        for n in (1, 2):
+            if 200 + n in enc: enc.pop(100 + n, None)
     # "Servicio Eléctrico" = L2A: su "#MexibusLinea2" es solo el corredor troncal → deja L2A, quita L2.
     if re.search(r"servicio\s*electric|servicioelectric", tn) and 112 in enc:
         enc.pop(102, None)
@@ -241,10 +251,13 @@ _LUGAR_FIN = r"(?:[,.;\n]|\s+(?:por|debido|ya que|mientras|hasta|se\s)\b)"
 def lugar_de(texto: str) -> str:
     for rx in [r"a la altura de ([A-Za-zÁÉÍÓÚÑáéíóúñ0-9][\wáéíóúñ.\- ]{2,70}?)(?=" + _LUGAR_FIN + r"|$)",
                r"zona de ([A-ZÁÉÍÓÚÑ][\wáéíóúñ.\- ]{2,70}?)(?=" + _LUGAR_FIN + r"|$)",
-               r"estaci[oó]n(?:es)? ([A-ZÁÉÍÓÚÑ][\wáéíóúñ.\- ]{2,70}?)(?=" + _LUGAR_FIN + r"|$)"]:
+               r"estaci[oó]n(?:es)? ([A-ZÁÉÍÓÚÑ][\wáéíóúñ.\- ]{2,70}?)(?=" + _LUGAR_FIN + r"|$)",
+               # vialidad: "… en av. Arca de Noé, …" (árbol caído en L3A, 10-dic-2026)
+               r"\ben ((?:[Aa]v\.?|[Aa]venida|[Cc]alz\.?|[Cc]alzada|[Bb]lvd\.?|[Bb]ulevar|[Cc]alle) [A-ZÁÉÍÓÚÑ][\wáéíóúñ.\- ]{2,60}?)(?=" + _LUGAR_FIN + r"|$)"]:
         m = re.search(rx, texto)
         if m:
-            lugar = re.split(r"[,.;\n]", m.group(1))[0].strip()
+            # el punto de una abreviatura de vialidad ("av.", "calz.", "blvd.") no corta el lugar
+            lugar = re.split(r"[,;\n]|(?<![Aa]v)(?<!alz)(?<!lvd)\.", m.group(1))[0].strip()
             # "a la altura de la estación Nuevo Laredo" -> "Nuevo Laredo" (si no, el lugar no casa con
             # ninguna estación real y la app no puede marcarla ni mostrar su pictograma).
             return re.sub(r"(?i)^(?:la|las)?\s*estaci[oó]n(?:es)?\s+(?:de\s+)?", "", lugar).strip()
@@ -287,6 +300,9 @@ def parse_post(texto: str, linea_feed=None):
     para feeds genéricos. Con default, un post sin ninguna mención textual de Mexibús/línea
     (normal en las cuentas por línea) NO se descarta: se asume esa línea."""
     tn = _norm(texto)
+    # "Tránsito cordial" (feed de L1): reporte de estación SIN problema → nada que avisar (igual que la app).
+    if re.search(r"transito cordial|trafico cordial|sin incidentes|circulacion normal", tn):
+        return []
     if linea_feed is None and not any(k in tn for k in ("mexibus", "mexicable", "aifa", "afia",
                                                          "servicio electrico", "servicioelectrico")):
         return []
@@ -296,6 +312,10 @@ def parse_post(texto: str, linea_feed=None):
             return []
         lineas = {linea_feed: _ETIQUETAS_COD.get(linea_feed, "L" + str(linea_feed))}
     estado = estado_de(tn)
+    # Publicaciones promocionales/informativas (aniversarios, Santa en una estación, …): si el estado
+    # quedó en el genérico y el texto no habla de ningún incidente, no es afectación.
+    if estado == "Afectación en el servicio" and not re.search(_INCIDENTE, tn):
+        return []
     lugar  = lugar_de(texto)
     info   = info_de(texto)
     circ   = segmentos_circuito(texto)
