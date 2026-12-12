@@ -219,7 +219,7 @@ const LINE_COLORS = {
   '5':'#141982','6':'#E44599','7':'#116633'
 };
 
-let routesData = [], stopsData = [], vehiclesData = [], empresaMap = {};
+let routesData = [], stopsData = [], vehiclesData = [], empresaMap = {}, modeloMap = {};
 let mexibusLineas = [];   // Mexibús (101-104/111-113) + Mexicable (201-202), ver data/mexibus_mapa.json
 let metrobusLineas = [];  // Metrobús 1-7 CON pictograma real, ver data/metrobus_estaciones.json
 let map, stopsLayer, routesLayer, vehicleMarkers = {}, vehicleInfoWindow;
@@ -265,6 +265,19 @@ async function loadData(){
   } catch(e) { /* no empresas file yet */ }
 
   vehiclesData.forEach(v => v.empresa = empresaMap[v.label] || 'Sin asignar');
+
+  // Catálogo de modelos (el mismo de la app): marca/modelo de cada económico para dibujar el
+  // FRENTE de la unidad como marcador. Sin él, las unidades quedan como punto de color.
+  try {
+    const modRes = await fetch('data/modelos.csv', {cache:'no-store'});
+    if (modRes.ok) {
+      Papa.parse(await modRes.text(), {header:true, skipEmptyLines:true}).data.forEach(row => {
+        const eco = (row.economico || '').trim();
+        if (eco) modeloMap[eco] = {marca: row.marca || '', modelo: row.modelo || ''};
+      });
+    }
+  } catch(e) { /* sin catálogo: puntos de color */ }
+  await precargarFrentes();
 
   initMap();
   drawRoutes();
@@ -324,6 +337,11 @@ function initMap(){
   // puede crear a nivel de módulo: `google.maps` no existe hasta que el script de Maps carga.
   vehicleInfoWindow = new google.maps.InfoWindow();
   map.addListener('zoom_changed', actualizarVisibilidadEstaciones);
+  let tamAnterior = tamanoUnidad();
+  map.addListener('zoom_changed', () => {   // cambia de punto a frente (o de tamaño): redibuja las unidades
+    const t = tamanoUnidad();
+    if (t !== tamAnterior) { tamAnterior = t; drawVehicles(); }
+  });
 }
 
 // Satélite = HYBRID (imagen + calles/nombres encima), no SATELLITE a secas -- sin eso se pierden
@@ -531,13 +549,132 @@ function busIcon(color){
   };
 }
 
+// ---- Marcadores con el FRENTE de la unidad (los mismos gráficos de la app) ----
+// Port de Frontales.clave/claveUnidad (app Android): marca+modelo del catálogo → ilustración.
+// icons/frontales/<clave>.png = la ilustración con contorno blanco (como Frontales.baseMapaClave).
+const FRENTES = ['busscar_optimuss_epluss','busscar_urbanuss','byd_b12s01','byd_b15e01','byd_b27s01','byd_b87s01',
+  'caio_access','caio_luminus','caio_mondego','dina_brighter','enviro500','gran_viale','iusa_balam','karsan_jest',
+  'karsan_jest_banda','kinglong_xmq6601','mp60_express','scania_citywide','scania_citywide_banda','scania_comil_doppio',
+  'scania_neobus','scania_san_marino','sunwin_iev18_27','sunwin_iev8','sunwin_swb6107','sunwin_swb6808',
+  'sunwin_swb6808_banda','volvo_7300_g1','volvo_7300_upgrade','volvo_7700','volvo_7800','volvo_7900','volvo_7900_banda',
+  'volvo_b12m','yutong_zk6120','yutong_zk6120_banda','yutong_zk6180','yutong_zk6180_banda','yutong_zk6180_le',
+  'zhongtong_lck6180','zhongtong_lck6270','zhongtong_n12','zhongtong_n12_banda'];
+const imgFrente = {};
+function precargarFrentes(){
+  return Promise.all(FRENTES.map(k => new Promise(ok => {
+    const im = new Image();
+    im.onload = () => { imgFrente[k] = im; ok(); };
+    im.onerror = () => ok();
+    im.src = `icons/frontales/${k}.png`;
+  })));
+}
+function normFrente(s){
+  return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '')
+    .replace('ciao','caio').replace('zhongthong','zhongtong').replace('byb','byd').replace('brigther','brighter');
+}
+function claveFrente(marca, modelo){
+  const s = normFrente(marca + ' ' + modelo), h = t => s.includes(t);
+  if (!s) return null;
+  if (h('mp60') || h('torino')) return 'mp60_express';
+  if (h('enviro')) return 'enviro500';
+  if (h('upgrade') || (h('7300') && h('ventura'))) return 'volvo_7300_upgrade';
+  if (h('7300')) return 'volvo_7300_g1';
+  if (h('granviale')) return 'gran_viale';
+  if (h('7700')) return 'volvo_7700';
+  if (h('7800')) return 'volvo_7800';
+  if (h('b15')) return 'byd_b15e01';
+  if (h('b12s')) return 'byd_b12s01';
+  if (h('b27s')) return 'byd_b27s01';
+  if (h('caioaccess') || h('access')) return 'caio_access';
+  if (h('mondego')) return 'caio_mondego';
+  if (h('luminus')) return 'caio_luminus';
+  if (h('b87')) return 'byd_b87s01';
+  if (h('xmq6601') || h('kinglong')) return 'kinglong_xmq6601';
+  if (h('zhongtong') && (h('n12') || h('n10'))) return 'zhongtong_n12';
+  if (h('swb6808')) return 'sunwin_swb6808';
+  if (h('swb6188')) return 'sunwin_iev18_27';
+  if (h('zk6126')) return 'yutong_zk6120';
+  if (h('optimuss') || h('epluss')) return 'busscar_optimuss_epluss';
+  if (h('citywide')) return 'scania_citywide';
+  if (h('balam')) return 'iusa_balam';
+  if (h('doppio')) return 'scania_comil_doppio';
+  if (h('neobus') || h('megabrt')) return 'scania_neobus';
+  if (h('busscar') && h('urban')) return 'busscar_urbanuss';
+  if (h('lck6180')) return 'zhongtong_lck6180';
+  if (h('lck6270')) return 'zhongtong_lck6270';
+  if (h('brighter')) return 'dina_brighter';
+  if (h('zk6180bevgle')) return 'yutong_zk6180_le';
+  if (h('zk6180') || h('zk6260')) return 'yutong_zk6180';
+  if (h('iev18') || h('iev27')) return 'sunwin_iev18_27';
+  if (h('iev8')) return 'sunwin_iev8';
+  if (h('swb6107')) return 'sunwin_swb6107';
+  if (h('b12m')) return 'volvo_b12m';
+  if (h('7900')) return 'volvo_7900';
+  if (h('karsan') || h('jest')) return 'karsan_jest';
+  if (h('zk6120')) return 'yutong_zk6120';
+  if (h('sanmarino')) return 'scania_san_marino';
+  return null;
+}
+// Unidades con la firma de gobierno en el frente (Frontales.llevaLogoCdmx): las demás con frente
+// negro usan la variante «_banda» (banda roja «mi | MB | Soy eléctrico»).
+const CON_LOGO_93 = new Set(['9304']);
+const CON_LOGO_95 = new Set(['9507','9513','9516','9517','9518','9519','9520','9521','9523','9524','9525','9527','9529','9541','9543']);
+function llevaLogoCdmx(eco){
+  const d = String(eco || '').replace(/[^0-9]/g, '');
+  if (d.length !== 4) return false;
+  if (d.startsWith('95')) return CON_LOGO_95.has(d);
+  if (d.startsWith('93')) return CON_LOGO_93.has(d);
+  return d.startsWith('97');
+}
+function claveUnidad(eco){
+  const f = modeloMap[eco];
+  if (!f) return null;
+  const modelo = String(eco).replace(/[^0-9]/g, '') === '9505' ? 'ZK6180BEVG LE' : f.modelo;   // frente rojo
+  const k = claveFrente(f.marca, modelo);
+  if (k && !llevaLogoCdmx(eco) && imgFrente[k + '_banda']) return k + '_banda';
+  return k;
+}
+const cacheIcono = {};
+// Frente de la unidad con una cápsula del color de su línea y el económico (como la app).
+// Tamaño según el zoom (como escalaUnidades en la app): de lejos, punto de color; el frente aparece
+// al acercarse y crece hasta el tamaño de calle.
+function tamanoUnidad(){
+  const z = map ? map.getZoom() : 12;
+  return z < 13 ? 0 : z < 14 ? 26 : z < 15 ? 34 : 44;
+}
+function iconoUnidad(v, color){
+  const L = tamanoUnidad();
+  const k = claveUnidad(v.label), im = k && imgFrente[k];
+  if (!im || !L) return null;
+  const ck = k + '|' + v.label + '|' + color + '|' + L;
+  if (cacheIcono[ck]) return cacheIcono[ck];
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  const altoCap = L * 0.30, alto = Math.round(L + altoCap * 0.8);
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(L * dpr); cv.height = Math.round(alto * dpr);
+  const c = cv.getContext('2d'); c.scale(dpr, dpr);
+  c.drawImage(im, 0, 0, L, L);
+  const num = String(v.label || '');
+  if (num) {
+    c.font = `700 ${Math.max(8, Math.round(altoCap * 0.72))}px -apple-system,Roboto,Arial,sans-serif`;
+    const w = Math.min(L - 2, c.measureText(num).width + altoCap * 0.9), x = (L - w) / 2, y = alto - altoCap - 1;
+    const r = altoCap / 2;
+    c.beginPath(); c.roundRect ? c.roundRect(x, y, w, altoCap, r) : c.rect(x, y, w, altoCap);
+    c.fillStyle = color; c.fill(); c.lineWidth = 1.5; c.strokeStyle = '#fff'; c.stroke();
+    c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(num, L / 2, y + altoCap / 2 + 0.5);
+  }
+  return cacheIcono[ck] = {url: cv.toDataURL(), scaledSize: new google.maps.Size(L, alto),
+                            anchor: new google.maps.Point(L / 2, L / 2)};
+}
+
 function drawVehicles(){
   Object.values(vehicleMarkers).forEach(m => m.setMap(null));
   vehicleMarkers = {};
   filteredVehicles().forEach(v => {
     const color = LINE_COLORS[v.line] || '#bbb';
     const marker = new google.maps.Marker({
-      position:{lat:v.lat, lng:v.lon}, map, icon: busIcon(color),
+      position:{lat:v.lat, lng:v.lon}, map, icon: iconoUnidad(v, color) || busIcon(color),
     });
     marker.addListener('click', () => {
       vehicleInfoWindow.setContent(`
