@@ -100,6 +100,8 @@
   .afect-card .afect-linea{font-weight:700; margin-bottom:3px;}
   .afect-card .afect-estado{color:var(--accent); font-weight:600;}
   .afect-card .afect-info{color:var(--muted); margin-top:3px;}
+  .afect-card .afect-parte + .afect-parte{border-top:1px solid rgba(255,255,255,.08); margin-top:6px; padding-top:6px;}
+  .afect-card .afect-linea .line-icon{height:18px; vertical-align:-3px;}
 
   /* Botón de menú (solo visible en angosto) para mostrar/ocultar el sidebar como overlay. */
   #menuBtn{display:none;}
@@ -211,9 +213,10 @@ const DARK_MAP_STYLE = [
   {featureType:'water', elementType:'labels.text.fill', stylers:[{color:'#515c6d'}]},
 ];
 
+// Colores oficiales de Metrobús (los mismos de la app, assets/lineas.json).
 const LINE_COLORS = {
-  '1':'#D40D0D','2':'#F29F05','3':'#7A9A01','4':'#8C1AA6',
-  '5':'#8A5A2E','6':'#E44599','7':'#0090C1'
+  '1':'#D40D0D','2':'#8D1A96','3':'#7A9A01','4':'#FF9A03',
+  '5':'#141982','6':'#E44599','7':'#116633'
 };
 
 let routesData = [], stopsData = [], vehiclesData = [], empresaMap = {};
@@ -467,14 +470,48 @@ function renderAfectaciones(lista){
     panel.innerHTML = '<h3>Afectaciones</h3><div class="empty">Sin afectaciones activas.</div>';
     return;
   }
-  panel.innerHTML = '<h3>Afectaciones</h3>' + lista.map(a => `
-    <div class="afect-card">
-      <div class="afect-linea">Línea ${escapeHtml(a.linea)}</div>
-      <div class="afect-estado">${escapeHtml(a.estado || '')}</div>
-      ${a.lugar ? `<div>${escapeHtml(a.lugar)}</div>` : ''}
-      ${a.info ? `<div class="afect-info">${escapeHtml(a.info)}</div>` : ''}
-    </div>
-  `).join('');
+  panel.innerHTML = '<h3>Afectaciones</h3>' + lista.map(a => {
+    // Si la línea trae varias afectaciones, cada una va en su renglón (estado, lugar e info juntos)
+    // en vez de pegar todos los lugares y todas las infos por separado.
+    const partes = (Array.isArray(a.partes) && a.partes.length) ? a.partes : [a];
+    const mismoEstado = partes.every(p => (p.estado || '') === (partes[0].estado || ''));
+    const cuerpo = partes.map(p => {
+      const info = limpiarInfo(p.info);
+      return `<div class="afect-parte">
+        ${!mismoEstado && p.estado ? `<div class="afect-estado">${escapeHtml(p.estado)}</div>` : ''}
+        ${p.lugar ? `<div>${escapeHtml(p.lugar)}</div>` : ''}
+        ${info ? `<div class="afect-info">${escapeHtml(info)}</div>` : ''}
+      </div>`;
+    }).join('');
+    const icono = (a.linea >= 1 && a.linea <= 7)
+      ? `<img class="line-icon" src="icons/lineas/linea_${a.linea}.png" alt="" onerror="this.remove()"> ` : '';
+    return `<div class="afect-card">
+      <div class="afect-linea">${icono}${escapeHtml(nombreLinea(a.linea))}</div>
+      ${mismoEstado && partes[0].estado ? `<div class="afect-estado">${escapeHtml(partes[0].estado)}</div>` : ''}
+      ${cuerpo}
+    </div>`;
+  }).join('');
+}
+
+// Numeración interna de la app → nombre que ve la gente: 1–7 Metrobús, 10X Mexibús, 11X ramales
+// (L1A/L2A/L3A), 12X exprés, 20X Mexicable.
+function nombreLinea(n){
+  n = Number(n);
+  if (n >= 1 && n <= 7) return `Metrobús Línea ${n}`;
+  if (n >= 101 && n <= 109) return `Mexibús Línea ${n - 100}`;
+  if (n >= 111 && n <= 119) return `Mexibús Línea ${n - 110}A`;
+  if (n >= 121 && n <= 129) return `Mexibús Línea ${n - 120} Exprés`;
+  if (n >= 201 && n <= 209) return `Mexicable Línea ${n - 200}`;
+  return `Línea ${n}`;
+}
+
+// Quita frases de relleno que no informan nada ("Toma tus precauciones") y la puntuación que queda colgando.
+function limpiarInfo(t){
+  return String(t || '')
+    .split(/\s*·\s*/)
+    .filter(x => x && !/^(toma(n)? tus precauciones|toma precauciones|te mantendremos informad[oa]s?)\.?$/i.test(x.trim()))
+    .join(' · ')
+    .trim();
 }
 
 // Los textos de afectaciones vienen de un feed externo (Mexibús) o del panel admin -- no son
