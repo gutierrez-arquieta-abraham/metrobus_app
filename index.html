@@ -418,7 +418,7 @@ function drawStops(){
   actualizarVisibilidadEstaciones();   // recién creadas: arrancan sin .setMap(), según el zoom actual
 }
 
-// Mexibús (101-104 ordinario, 111-113 ramales) + Mexicable (201-202), ver data/mexibus_mapa.json.
+// Mexibús (101-104 ordinario, 111-113 ramales, 121-124 exprés) + Mexicable (201-202), ver data/mexibus_mapa.json.
 // No hay posiciones en vivo para estos sistemas (ni en la app Android ni aquí: el feed de
 // vehicles.json es exclusivo de la API oficial de Metrobús) -- solo trazo de ruta + estaciones.
 function drawMexibus(){
@@ -428,10 +428,21 @@ function drawMexibus(){
     const esMexicable = l.numero >= 200;
     const capaRutas = esMexicable ? mexicableRoutesLayer : mexibusRoutesLayer;
     const capaEst = esMexicable ? mexicableStopsLayer : mexibusStopsLayer;
-    if (l.ruta && l.ruta.length > 1) {
+    if (l.expres) {
+      // Exprés: delgado y punteado encima del ordinario (mismo corredor), más sus retornos.
+      const punteado = (path, w) => capaRutas.push(new google.maps.Polyline({path: toLatLngPath(path),
+        strokeOpacity:0, map, icons:[{icon:{path:'M 0,-1 0,1', strokeOpacity:0.95, strokeColor:l.color, scale:w},
+        offset:'0', repeat:'8px'}]}));
+      if (l.ruta && l.ruta.length > 1) punteado(l.ruta, 2);
+      if (l.ruta_vuelta && l.ruta_vuelta.length > 1) punteado(l.ruta_vuelta, 2);
+      (l.retornos || []).forEach(r => r.ruta && r.ruta.length > 1 && punteado(r.ruta, 2.5));
+      return;   // sus estaciones son las del ordinario
+    }
+    const tramos = [l.ruta, l.ruta_vuelta, ...(l.retornos || []).map(r => r.ruta)].filter(t => t && t.length > 1);
+    tramos.forEach(path => {
       // Mexicable: línea punteada (icons repetidos, strokeOpacity:0 en el trazo base) para
-      // distinguirla de Mexibús a simple vista -- igual que el dashArray que usaba Leaflet.
-      const opciones = {path: toLatLngPath(l.ruta), strokeColor:l.color, strokeWeight:3, map};
+      // distinguirla de Mexibús a simple vista. Mexibús: cada sentido por su carril (ruta / ruta_vuelta).
+      const opciones = {path: toLatLngPath(path), strokeColor:l.color, strokeWeight:3, map};
       if (esMexicable) {
         opciones.strokeOpacity = 0;
         opciones.icons = [{icon:{path:'M 0,-1 0,1', strokeOpacity:1, scale:2}, offset:'0', repeat:'10px'}];
@@ -439,7 +450,7 @@ function drawMexibus(){
         opciones.strokeOpacity = 0.75;
       }
       capaRutas.push(new google.maps.Polyline(opciones));
-    }
+    });
     (l.estaciones || []).forEach(e => {
       // Pictograma real de GeoMB cuando existe (icons/estaciones/, ver tools/sync_iconos_geomb.py);
       // si no (p. ej. estación nueva aún no sincronizada), cae al círculo de color de siempre.
