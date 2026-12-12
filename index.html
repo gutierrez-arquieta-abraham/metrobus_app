@@ -626,8 +626,16 @@ function llevaLogoCdmx(eco){
   if (d.startsWith('93')) return CON_LOGO_93.has(d);
   return d.startsWith('97');
 }
+// Serie 3xx (PROVISIONAL, igual que la app): cada rango de empresa partido a la mitad, primera mitad
+// Volvo 7300 G1 y segunda Gran Viale (301–320/321–340, 341–350/351–360, 361–370/371–380, 381–390/391–399).
+function modeloSerie3(eco){
+  const n = parseInt(String(eco).replace(/[^0-9]/g, ''), 10);
+  if (!(n > 300 && n < 400)) return null;
+  const k = n % 100, ini = k <= 40 ? 1 : k <= 60 ? 41 : k <= 80 ? 61 : 81, fin = k <= 40 ? 40 : k <= 60 ? 60 : k <= 80 ? 80 : 100;
+  return k <= ini + (fin - ini + 1) / 2 - 1 ? {marca:'Volvo', modelo:'7300 G1 Articulado'} : {marca:'Marcopolo', modelo:'Gran Viale Articulado'};
+}
 function claveUnidad(eco){
-  const f = modeloMap[eco];
+  const f = modeloSerie3(eco) || modeloMap[eco];
   if (!f) return null;
   const modelo = String(eco).replace(/[^0-9]/g, '') === '9505' ? 'ZK6180BEVG LE' : f.modelo;   // frente rojo
   const k = claveFrente(f.marca, modelo);
