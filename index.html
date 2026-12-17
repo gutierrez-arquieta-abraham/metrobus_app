@@ -321,23 +321,39 @@ async function loadData(){
 // sobrescribiendo con posiciones frescas y aquí simplemente lo recargamos.
 const POLL_MS = 25000;
 
+// Cadena de setTimeout (no setInterval): nunca se encima una petición con la anterior, y con la
+// pestaña oculta se pausa (no gasta datos ni CPU); al volver a la pestaña se pide de inmediato.
+let timerPoll = 0, pidiendo = false;
 function startLivePolling(){
-  setInterval(refreshVehicles, POLL_MS);
+  programarPoll();
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { clearTimeout(timerPoll); timerPoll = 0; }
+    else { refreshVehicles(); }
+  });
+}
+function programarPoll(){
+  clearTimeout(timerPoll);
+  if (!document.hidden) timerPoll = setTimeout(refreshVehicles, POLL_MS);
 }
 
 async function refreshVehicles(){
+  if (pidiendo) return;
+  pidiendo = true;
   try {
     const res = await fetch('data/vehicles.json', {cache: 'no-store'});
     if (!res.ok) return;
     const fresh = await res.json();
     vehiclesData = fresh;
     vehiclesData.forEach(v => v.empresa = empresaMap[v.label] || 'Sin asignar');
-    drawVehicles();
+    drawVehicles(true);
     renderList();
     document.getElementById('statusBar').textContent =
       'Última actualización: ' + new Date().toLocaleTimeString();
   } catch(e) {
     document.getElementById('statusBar').textContent = 'Error al actualizar: ' + e.message;
+  } finally {
+    pidiendo = false;
+    programarPoll();
   }
 }
 
@@ -358,7 +374,16 @@ function initMap(){
   // comportamiento que los popups de Leaflet, que se cerraban solos al abrir uno nuevo). No se
   // puede crear a nivel de módulo: `google.maps` no existe hasta que el script de Maps carga.
   vehicleInfoWindow = new google.maps.InfoWindow();
-  map.addListener('zoom_changed', actualizarVisibilidadEstaciones);
+  vehicleInfoWindow.addListener('closeclick', () => { infoAbiertaId = null; });
+  // zoom_changed se dispara muchas veces en un pellizco: las estaciones solo se ponen/quitan cuando
+  // el zoom CRUZA el umbral de los pictogramas, no en cada paso.
+  let lejosAnterior = null;
+  map.addListener('zoom_changed', () => {
+    const lejos = map.getZoom() < ZOOM_PICTOGRAMAS_MIN;
+    if (lejos !== lejosAnterior) { lejosAnterior = lejos; actualizarVisibilidadEstaciones(); }
+  });
+  // Al terminar de mover/acercar: solo las unidades dentro de la vista van en el mapa.
+  map.addListener('idle', actualizarUnidadesEnVista);
   let tamAnterior = tamanoUnidad();
   map.addListener('zoom_changed', () => {   // cambia de punto a frente (o de tamaño): redibuja las unidades
     const t = tamanoUnidad();
@@ -709,26 +734,129 @@ function iconoUnidad(v, color){
                             anchor: new google.maps.Point(L / 2, L / 2)};
 }
 
-function drawVehicles(){
-  Object.values(vehicleMarkers).forEach(m => m.setMap(null));
-  vehicleMarkers = {};
+// ---- Unidades: los marcadores se REUSAN entre actualizaciones (antes se borraban y creaban todos
+// cada 25 s: parpadeo, se cerraba la ficha abierta y el navegador se trababa). Al llegar una
+// posición nueva la unidad se desliza hasta ella; las que entran aparecen con fundido y las que
+// dejan de reportar se desvanecen. Solo las que caen dentro de la vista (con margen) están en el
+// mapa; las demás se guardan sin dibujar y entran al mover el mapa (evento 'idle').
+const ANIM_MS = 2500;        // duración del deslizamiento
+const FADE_MS = 400;         // fundido de entrada/salida
+const SALTO_MAX_M = 3000;    // un brinco mayor no se anima (regresó de patio, GPS reiniciado)
+const ZOOM_ANIM_MIN = 13;    // de lejos (puntos de color) el avance ni se nota: no se anima
+const PASO_ANIM_MS = 40;     // ~25 cuadros/s: suficiente para verse fluido sin saturar Maps
+let ultimoPaso = 0;
+const anim = new Map();      // id -> {m, de, a, t0, fade:'in'|'out'|null}
+let rafAnim = 0, infoAbiertaId = null;
+
+function distM(a, b){
+  const r = Math.PI / 180, x = (b.lng - a.lng) * r * Math.cos((a.lat + b.lat) / 2 * r), y = (b.lat - a.lat) * r;
+  return 6371000 * Math.hypot(x, y);
+}
+function limitesVista(){
+  const b = map && map.getBounds();
+  if (!b) return null;
+  const ne = b.getNorthEast(), sw = b.getSouthWest();
+  const mLat = (ne.lat() - sw.lat()) * 0.25, mLng = (ne.lng() - sw.lng()) * 0.25;   // margen 25 %
+  return {n: ne.lat() + mLat, s: sw.lat() - mLat, e: ne.lng() + mLng, w: sw.lng() - mLng};
+}
+function dentro(lim, p){ return !lim || (p.lat <= lim.n && p.lat >= lim.s && p.lng <= lim.e && p.lng >= lim.w); }
+
+function contenidoFicha(v){
+  return `
+    <div class="popup-eco">Eco. ${escapeHtml(v.label)}</div>
+    <div class="popup-row">Línea ${escapeHtml(v.line || '—')} · Ruta ${escapeHtml(v.route_id)}</div>
+    <div class="popup-row">${escapeHtml(v.origen || '—')} → ${escapeHtml(v.destino || '—')}</div>
+    <div class="popup-row">Empresa: ${escapeHtml(v.empresa)}</div>
+    <div class="popup-row">Placa: ${escapeHtml(v.plate || '—')}</div>`;
+}
+function iconoDe(v){
+  const color = LINE_COLORS[v.line] || '#bbb';
+  const ic = iconoUnidad(v, color);
+  return ic ? {ic, clave: ic.url} : {ic: busIcon(color), clave: 'p|' + color};
+}
+
+function animar(id, m, de, a, fade){
+  anim.set(id, {m, de, a, t0: performance.now(), fade});
+  if (!rafAnim) rafAnim = requestAnimationFrame(pasoAnim);
+}
+function pasoAnim(t){
+  rafAnim = 0;
+  if (t - ultimoPaso < PASO_ANIM_MS && !document.hidden) { rafAnim = requestAnimationFrame(pasoAnim); return; }
+  ultimoPaso = t;
+  for (const [id, x] of anim) {
+    const k = Math.min(1, (t - x.t0) / ANIM_MS), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+    if (x.de && x.a) x.m.setPosition({lat: x.de.lat + (x.a.lat - x.de.lat) * e, lng: x.de.lng + (x.a.lng - x.de.lng) * e});
+    if (x.fade) {
+      const f = Math.min(1, (t - x.t0) / FADE_MS);
+      x.m.setOpacity(x.fade === 'in' ? f : 1 - f);
+      if (f >= 1) {
+        if (x.fade === 'out') { x.m.setMap(null); anim.delete(id); continue; }
+        x.fade = null;
+      }
+    }
+    if ((k >= 1 || !x.a) && !x.fade) anim.delete(id);
+  }
+  if (anim.size && !document.hidden) rafAnim = requestAnimationFrame(pasoAnim);
+  else if (anim.size) {           // pestaña oculta: saltar al final sin animar
+    for (const [, x] of anim) { if (x.a) x.m.setPosition(x.a); if (x.fade === 'out') x.m.setMap(null); else x.m.setOpacity(1); }
+    anim.clear();
+  }
+}
+
+// conAnim = true cuando llegan posiciones nuevas (polling); false para filtros/zoom (sin deslizar).
+function drawVehicles(conAnim){
+  const lim = limitesVista(), vivos = new Set();
   filteredVehicles().forEach(v => {
-    const color = LINE_COLORS[v.line] || '#bbb';
-    const marker = new google.maps.Marker({
-      position:{lat:v.lat, lng:v.lon}, map, icon: iconoUnidad(v, color) || busIcon(color),
-    });
-    marker.addListener('click', () => {
-      vehicleInfoWindow.setContent(`
-        <div class="popup-eco">Eco. ${escapeHtml(v.label)}</div>
-        <div class="popup-row">Línea ${escapeHtml(v.line || '—')} · Ruta ${escapeHtml(v.route_id)}</div>
-        <div class="popup-row">${escapeHtml(v.origen || '—')} → ${escapeHtml(v.destino || '—')}</div>
-        <div class="popup-row">Empresa: ${escapeHtml(v.empresa)}</div>
-        <div class="popup-row">Placa: ${escapeHtml(v.plate || '—')}</div>
-      `);
-      vehicleInfoWindow.open(map, marker);
-    });
-    vehicleMarkers[v.id] = marker;
+    const id = String(v.id || v.label), pos = {lat: v.lat, lng: v.lon};
+    vivos.add(id);
+    const {ic, clave} = iconoDe(v);
+    let m = vehicleMarkers[id];
+    if (!m) {
+      m = new google.maps.Marker({position: pos, icon: ic, opacity: 0, optimized: true});
+      m.__clave = clave;
+      m.addListener('click', () => {
+        infoAbiertaId = id;
+        vehicleInfoWindow.setContent(contenidoFicha(m.__v));
+        vehicleInfoWindow.open(map, m);
+      });
+      vehicleMarkers[id] = m;
+      m.__v = v;
+      if (dentro(lim, pos)) { m.setMap(map); animar(id, m, null, null, 'in'); }
+      else m.setOpacity(1);
+      return;
+    }
+    m.__v = v;
+    if (m.__clave !== clave) { m.__clave = clave; m.setIcon(ic); }
+    const x = anim.get(id);
+    if (x && x.fade === 'out') { x.fade = 'in'; x.t0 = performance.now(); }   // volvió antes de irse
+    const actual = m.getPosition(), de = {lat: actual.lat(), lng: actual.lng()};
+    const visible = dentro(lim, pos) || dentro(lim, de);
+    if (visible && !m.getMap()) { m.setMap(map); m.setOpacity(1); }
+    if (!visible && m.getMap() && !(x && x.fade)) m.setMap(null);
+    if (de.lat === pos.lat && de.lng === pos.lng) return;
+    if (conAnim && visible && !document.hidden && map.getZoom() >= ZOOM_ANIM_MIN && distM(de, pos) < SALTO_MAX_M) animar(id, m, de, pos, x && x.fade);
+    else { if (x) x.a = null; m.setPosition(pos); }
+    if (infoAbiertaId === id) vehicleInfoWindow.setContent(contenidoFicha(v));
   });
+  // Las que ya no están (dejaron de reportar o el filtro las quitó): se desvanecen.
+  for (const id in vehicleMarkers) {
+    if (vivos.has(id)) continue;
+    const m = vehicleMarkers[id];
+    delete vehicleMarkers[id];
+    if (infoAbiertaId === id) { vehicleInfoWindow.close(); infoAbiertaId = null; }
+    if (m.getMap() && !document.hidden) animar(id + '#out', m, null, null, 'out');
+    else m.setMap(null);
+  }
+}
+
+// Al terminar de mover el mapa: pone las unidades que entraron a la vista y quita las que salieron.
+function actualizarUnidadesEnVista(){
+  const lim = limitesVista();
+  for (const id in vehicleMarkers) {
+    const m = vehicleMarkers[id], p = m.getPosition(), ver = dentro(lim, {lat: p.lat(), lng: p.lng()});
+    if (ver && !m.getMap()) { m.setOpacity(1); m.setMap(map); }
+    else if (!ver && m.getMap() && !anim.has(id)) m.setMap(null);
+  }
 }
 
 function buildLineChips(){
@@ -831,12 +959,17 @@ function renderList(){
 function focusVehicle(id){
   const marker = vehicleMarkers[id];
   if (!marker) return;
+  if (!marker.getMap()) { marker.setOpacity(1); marker.setMap(map); }
   map.panTo(marker.getPosition());
   map.setZoom(15);
   google.maps.event.trigger(marker, 'click');
 }
 
-document.getElementById('searchBox').addEventListener('input', ()=>{drawVehicles();renderList();});
+let timerBusqueda = 0;
+document.getElementById('searchBox').addEventListener('input', ()=>{
+  clearTimeout(timerBusqueda);
+  timerBusqueda = setTimeout(()=>{drawVehicles();renderList();}, 200);
+});
 document.getElementById('destinoSelect').addEventListener('change', ()=>{drawVehicles();renderList();});
 document.getElementById('routeSelect').addEventListener('change', ()=>{drawVehicles();renderList();});
 document.getElementById('empresaSelect').addEventListener('change', ()=>{drawVehicles();renderList();});
