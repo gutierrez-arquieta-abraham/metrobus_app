@@ -55,7 +55,9 @@
   .f-metro{font-family:'TipoMetro',Roboto,Arial,sans-serif;font-weight:400;letter-spacing:.03em;}
   .f-movimex{font-family:'Movimex',Roboto,Arial,sans-serif;font-weight:900;}
 
-  #map{position:fixed;inset:0;}
+  /* Google Maps le pone position:relative en línea al contenedor; sin !important y sin alto
+     explícito el mapa queda de 0 px de alto (se ve en blanco). */
+  #map{position:fixed !important;inset:0;width:100%;height:100%;}
 
   /* Aviso superior (banner_servidor de la app): carga del mapa y errores de conexión. */
   #banner{position:fixed;top:0;left:0;right:0;z-index:1300;background:var(--primary);color:var(--on-primary);
