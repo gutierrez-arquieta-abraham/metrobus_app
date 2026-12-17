@@ -710,7 +710,10 @@ function renderAfectaciones(lista){
   const btn = document.getElementById('afectBtn');
   const panel = document.getElementById('afectPanel');
   btn.classList.toggle('alerta', lista.length > 0);
-  btn.textContent = lista.length ? `⚠ Afectaciones (${lista.length})` : '✓ Sin afectaciones';
+  // Solo cambia el texto accesible: el botón conserva su ícono y el punto rojo (.alerta) marca que hay.
+  const etiqueta = lista.length ? `Afectaciones (${lista.length})` : 'Sin afectaciones';
+  btn.title = etiqueta;
+  btn.setAttribute('aria-label', etiqueta);
   if (!lista.length) {
     panel.innerHTML = '<h3>Afectaciones</h3><div class="empty">Sin afectaciones activas.</div>';
     return;
