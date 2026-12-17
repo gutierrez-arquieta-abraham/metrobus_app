@@ -82,8 +82,10 @@ curl -s -o /dev/null -w "     /api/tts/paquete -> HTTP %{http_code} (400 = vivo,
 curl -s -o /dev/null -w "     /privacy -> HTTP %{http_code}\n" "https://geomb.duckdns.org/privacy" || true
 curl -s -o /dev/null -w "     /icons/dev/ag_developments_naranja_oscuro.svg -> HTTP %{http_code}\n" "https://geomb.duckdns.org/icons/dev/ag_developments_naranja_oscuro.svg" || true
 echo "     panel actual:"; curl -s "https://geomb.duckdns.org/data/afectaciones_mexibus.json" | sed 's/^/       /'; echo
-echo ">> Tu ADMIN_TOKEN (para el celular):"
-ssh -i "$KEY" "$HOST" 'grep "^ADMIN_TOKEN=" /home/ubuntu/geomb.env | sed "s/^/     /"'
+# El token NO se imprime (quedaba en capturas de pantalla e historial). Solo se confirma que existe;
+# para verlo, entra al server y corre: grep ^ADMIN_TOKEN= /home/ubuntu/geomb.env
+echo ">> ADMIN_TOKEN:"
+ssh -i "$KEY" "$HOST" 'grep -q "^ADMIN_TOKEN=." /home/ubuntu/geomb.env && echo "     configurado (no se muestra)" || echo "     FALTA"'
 echo ">> Limpiando carpeta suelta /home/ubuntu/backend ..."
 ssh -i "$KEY" "$HOST" 'rm -rf /home/ubuntu/backend'
 echo ">> Listo. Abre en el celular:  https://geomb.duckdns.org/admin/afectacion"
