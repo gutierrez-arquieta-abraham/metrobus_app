@@ -60,7 +60,25 @@
   }
   .veh-item:hover{border-color:var(--accent);}
   .veh-top{display:flex;justify-content:space-between;align-items:center;gap:8px;}
-  .veh-eco{font-weight:700;font-size:14px;}
+  /* Tipografías de la app (res/font): Tipo Metro (Metrobús: estaciones y números de unidad), Montserrat
+     Black (sustituto libre de la letra MOVIMEX de Mexibús/Mexicable, iconografía nueva) y Rounded
+     Elegance (señalética original de Mexibús L1/L2, iconografía antigua). */
+  @font-face{font-family:'TipoMetro';src:url('fonts/tipo_metro.otf') format('opentype');font-display:swap;}
+  @font-face{font-family:'Movimex';src:url('fonts/montserrat_black.ttf') format('truetype');font-display:swap;}
+  @font-face{font-family:'RoundedElegance';src:url('fonts/rounded_elegance.otf') format('opentype');font-display:swap;}
+  .f-metro{font-family:'TipoMetro',-apple-system,Roboto,Arial,sans-serif;font-weight:400;letter-spacing:.03em;}
+  .f-movimex{font-family:'Movimex',-apple-system,Roboto,Arial,sans-serif;font-weight:900;}
+  .veh-eco{font-family:'TipoMetro',-apple-system,Roboto,Arial,sans-serif;font-size:15px;letter-spacing:.03em;}
+  /* Ficha de estación (como CartaEstacion de la app): nombre, servicios que paran y correspondencias. */
+  .est-card{color:#202124;max-width:270px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;}
+  .est-nombre{font-size:18px;line-height:1.2;margin:0 0 4px;}
+  .est-linea{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#5f6368;margin-bottom:8px;}
+  .est-linea img{height:18px;}
+  .est-tit{font-size:10px;text-transform:uppercase;letter-spacing:.6px;color:#5f6368;margin:8px 0 4px;}
+  .est-chips{display:flex;flex-wrap:wrap;gap:4px;}
+  .est-chip{font-size:12px;line-height:1;padding:5px 9px;border-radius:13px;color:#fff;white-space:nowrap;}
+  .est-chip.corr{background:transparent;color:#202124;border:1.5px solid;}
+  .est-rutas{font-size:12px;color:#3c4043;margin:6px 0 0;padding-left:16px;}
   .veh-line{
     font-size:11px;font-weight:700;color:#fff;padding:2px 8px;border-radius:6px;white-space:nowrap;
     display:inline-flex;align-items:center;gap:4px;
@@ -70,7 +88,7 @@
   .veh-meta{font-size:11px;color:var(--muted);margin-top:4px;display:flex;gap:10px;}
   #count{font-size:12px;color:var(--muted);padding:8px 16px 0;}
   .empty{padding:20px 16px;color:var(--muted);font-size:13px;text-align:center;}
-  .popup-eco{font-weight:700;font-size:14px;margin-bottom:4px;}
+  .popup-eco{font-family:'TipoMetro',-apple-system,Roboto,Arial,sans-serif;font-size:16px;letter-spacing:.03em;margin-bottom:4px;}
   .popup-row{font-size:12px;color:var(--muted);margin-top:2px;}
   .clear-btn{background:none;border:none;color:var(--accent);font-size:11px;cursor:pointer;padding:0;margin-left:8px;}
   #devCredit{display:flex;align-items:center;gap:8px;padding:8px 16px 10px;font-size:11px;color:var(--muted);background:var(--panel2);text-decoration:none;}
@@ -290,6 +308,7 @@ async function loadData(){
   metrobusLineas = (est && est.lineas) || [];
   if (!metrobusLineas.length) stopsData = (await jsonOpc('data/stops.json')) || [];
   drawStops();
+  pServicios = jsonOpc('data/servicios_estaciones.json');   // para la ficha de estación (al tocarla)
   const pCentro = centrarEnCercana();   // la ubicación se pide mientras bajan los catálogos
   await siguienteCuadro();
 
@@ -319,7 +338,9 @@ async function loadData(){
       });
     }
   } catch(e) { /* sin catálogo: puntos de color */ } };
-  await Promise.all([cargarEmpresas(), cargarModelos(), pFrentes, pCentro]);
+  // Tipo Metro para el número económico dibujado en el marcador (canvas: la letra debe estar cargada).
+  const pLetra = document.fonts ? document.fonts.load("12px 'TipoMetro'").catch(() => null) : null;
+  await Promise.all([cargarEmpresas(), cargarModelos(), pFrentes, pCentro, pLetra]);
   vehiclesData = (await pVeh) || [];
   vehiclesData.forEach(v => v.empresa = empresaMap[v.label] || 'Sin asignar');
   routesData = routesData.length ? routesData : ((await pRoutes) || []);
@@ -504,9 +525,11 @@ function drawStops(){
           ? {url:`icons/estaciones/${e.icono}.png`, scaledSize:new google.maps.Size(20,20)}
           : {path:google.maps.SymbolPath.CIRCLE, scale:3, fillColor:'#ffffff', fillOpacity:0.8,
              strokeColor:'#ffffff', strokeWeight:1, strokeOpacity:0.6};
-        stopsLayer.push(new google.maps.Marker({
+        const m = new google.maps.Marker({
           position:{lat:e.lat, lng:e.lon}, title:`${e.nombre} (Línea ${l.numero})`, icon,
-        }));
+        });
+        m.addListener('click', () => abrirEstacion(m, l.numero, e.nombre, LINE_COLORS[String(l.numero)], `Metrobús · Línea ${l.numero}`));
+        stopsLayer.push(m);
       });
     });
   } else {
@@ -561,12 +584,50 @@ function drawMexibus(){
         ? {url:`icons/estaciones/${e.icono}.png`, scaledSize:new google.maps.Size(22,22)}
         : {path:google.maps.SymbolPath.CIRCLE, scale:4, fillColor:l.color, fillOpacity:0.9,
            strokeColor:l.color, strokeWeight:1.5};
-      capaEst.push(new google.maps.Marker({
+      const m = new google.maps.Marker({
         position:{lat:e.lat, lng:e.lon}, title:`${e.nombre} (${l.nombre})`, icon,
-      }));
+      });
+      m.addListener('click', () => abrirEstacion(m, l.numero, e.nombre, l.color,
+        `${esMexicable ? 'Mexicable' : 'Mexibús'} · ${l.nombre}`));
+      capaEst.push(m);
     });
   });
   actualizarVisibilidadEstaciones();   // recién creadas: arrancan sin .setMap(), según el zoom actual
+}
+
+// ---- Ficha de estación: los mismos datos que la carta de estación de la app ----
+// data/servicios_estaciones.json lo genera la lógica de la app (ServiciosEstacion + correspondencias de
+// Locuciones.basesCorresp), por "<línea>|<nombre normalizado>".
+let pServicios = null, serviciosEst = null;
+function normNombre(s){
+  return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function claveEstacion(linea, nombre){
+  let n = String(nombre || '').replace(/^(MXB|MXC)\s+/, '');
+  const p = n.indexOf(' (');
+  if (p > 0) n = n.slice(0, p);
+  return linea + '|' + normNombre(n);
+}
+function colorSeguro(c){ return /^#[0-9a-f]{6}$/i.test(c || '') ? c : '#757575'; }
+async function abrirEstacion(marker, linea, nombre, color, etiqueta){
+  if (!serviciosEst) serviciosEst = (pServicios ? await pServicios : null) || {};
+  const d = serviciosEst[claveEstacion(linea, nombre)] || {svc: [], rutas: [], corr: []};
+  const letra = linea < 100 ? 'f-metro' : 'f-movimex';
+  const icono = linea < 100 ? `<img src="icons/lineas/linea_${linea}.png" alt="" onerror="this.remove()">` : '';
+  const chips = (arr, cls) => arr.map(x => cls
+    ? `<span class="est-chip ${cls}" style="border-color:${colorSeguro(x.c)}">${escapeHtml(x.t)}</span>`
+    : `<span class="est-chip" style="background:${colorSeguro(x.c)}">${escapeHtml(x.t)}</span>`).join('');
+  let html = `<div class="est-card">
+    <div class="est-nombre ${letra}">${escapeHtml(String(nombre).replace(/^(MXB|MXC)\s+/, ''))}</div>
+    <div class="est-linea">${icono}<span style="color:${colorSeguro(color)};font-weight:700">●</span> ${escapeHtml(etiqueta)}</div>`;
+  if (d.svc.length) html += `<div class="est-tit">Servicios que paran aquí</div><div class="est-chips">${chips(d.svc)}</div>`;
+  if (d.rutas.length) html += `<ul class="est-rutas">${d.rutas.map(r => `<li>${escapeHtml(r)}</li>`).join('')}</ul>`;
+  if (d.corr.length) html += `<div class="est-tit">Correspondencias</div><div class="est-chips">${chips(d.corr, 'corr')}</div>`;
+  html += '</div>';
+  infoAbiertaId = null;
+  vehicleInfoWindow.setContent(html);
+  vehicleInfoWindow.open(map, marker);
 }
 
 function toggleSistema(sistema){
@@ -778,7 +839,7 @@ function iconoUnidad(v, color){
   c.drawImage(im, 0, 0, L, L);
   const num = String(v.label || '');
   if (num) {
-    c.font = `700 ${Math.max(8, Math.round(altoCap * 0.72))}px -apple-system,Roboto,Arial,sans-serif`;
+    c.font = `${Math.max(8, Math.round(altoCap * 0.8))}px 'TipoMetro',-apple-system,Roboto,Arial,sans-serif`;
     const w = Math.min(L - 2, c.measureText(num).width + altoCap * 0.9), x = (L - w) / 2, y = alto - altoCap - 1;
     const r = altoCap / 2;
     c.beginPath(); c.roundRect ? c.roundRect(x, y, w, altoCap, r) : c.rect(x, y, w, altoCap);
