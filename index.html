@@ -16,225 +16,241 @@
 <meta name="twitter:image" content="https://geomb.duckdns.org/icons/app/ic_launcher.webp">
 <link rel="icon" type="image/webp" href="icons/app/ic_launcher.webp">
 <style>
+  /* ===== Diseño con la estética de la app Android (Material 3, tema DayNight) =====
+     Colores de res/values/colors.xml + themes.xml: primario Metrobús #C8103E, superficie #FFFBFB
+     (claro) / #1C1B1B (oscuro). Mapa a pantalla completa con controles flotantes, como fragment_map:
+     barra de búsqueda en píldora (52 px, radio 26), paneles de botones redondeados (radio 22),
+     aviso rojo arriba (banner_servidor) y la lista como carta/hoja inferior en teléfono. */
   :root{
-    --bg:#0f1115; --panel:#171a21; --panel2:#1e222b; --border:#2a2f3a;
-    --text:#e8eaed; --muted:#9aa0ac; --accent:#ff5a1f;
+    --primary:#C8103E; --on-primary:#fff; --primary-container:#FFD9DE;
+    --surface:#FFFBFB; --surface-2:#F3EDEE; --on-surface:#1C1B1B; --muted:#6F6768; --outline:#D8CDCE;
+    --scrim:rgba(0,0,0,.32); --sombra:0 2px 6px rgba(0,0,0,.18),0 1px 2px rgba(0,0,0,.12);
+    --sombra-alta:0 6px 18px rgba(0,0,0,.22),0 2px 6px rgba(0,0,0,.14);
+    --exito:#116633; color-scheme:light;
+  }
+  @media (prefers-color-scheme:dark){
+    :root:not([data-theme="light"]){
+      --surface:#1C1B1B; --surface-2:#2A2727; --on-surface:#EDE0E1; --muted:#B5A9AA; --outline:#4A4344;
+      --primary-container:#5C0B20; --sombra:0 2px 6px rgba(0,0,0,.55); --sombra-alta:0 6px 18px rgba(0,0,0,.6);
+      color-scheme:dark;
+    }
+  }
+  :root[data-theme="dark"]{
+    --surface:#1C1B1B; --surface-2:#2A2727; --on-surface:#EDE0E1; --muted:#B5A9AA; --outline:#4A4344;
+    --primary-container:#5C0B20; --sombra:0 2px 6px rgba(0,0,0,.55); --sombra-alta:0 6px 18px rgba(0,0,0,.6);
+    color-scheme:dark;
   }
   *{box-sizing:border-box;}
-  html,body{margin:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--text);}
-  #app{display:flex;height:100vh;width:100%;}
-  /* overflow-y:auto (no 'hidden'): en pantallas cortas, el header+filtros por sí solos ya no
-     cabían en 100vh y todo lo de abajo (lista de unidades, barra de estado) quedaba cortado SIN
-     forma de llegar ahí -- confirmado: scrollHeight > clientHeight con 'hidden' en esos casos. */
-  #sidebar{width:360px;min-width:300px;background:var(--panel);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow-y:auto;}
-  #map{flex:1;}
-  header{padding:14px 16px 10px;border-bottom:1px solid var(--border);}
-  header h1{font-size:16px;margin:0 0 2px;font-weight:700;letter-spacing:.2px;display:flex;align-items:center;gap:8px;}
-  .app-logo{width:22px;height:22px;border-radius:5px;flex-shrink:0;}
-  .line-icon{width:18px;height:18px;object-fit:contain;flex-shrink:0;vertical-align:middle;}
-  header p{margin:0;font-size:12px;color:var(--muted);}
-  .section{padding:12px 16px;border-bottom:1px solid var(--border);}
-  .section h2{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin:0 0 8px;}
-  input[type="text"]{
-    width:100%;padding:9px 12px;border-radius:8px;border:1px solid var(--border);
-    background:var(--panel2);color:var(--text);font-size:13px;outline:none;
-  }
-  input[type="text"]:focus{border-color:var(--accent);}
-  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;}
-  .chip{
-    padding:5px 10px;border-radius:999px;border:1px solid var(--border);background:var(--panel2);
-    font-size:12px;cursor:pointer;color:var(--text);user-select:none;transition:.15s;
-    display:inline-flex;align-items:center;gap:5px;
-  }
-  .chip.active{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600;}
-  select{
-    width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--border);
-    background:var(--panel2);color:var(--text);font-size:13px;outline:none;
-  }
-  /* Ya no scrollea por sí solo (eso lo hace #sidebar completo ahora) -- 'flex:1'/'overflow-y:auto'
-     aquí chocaban con el scroll del contenedor (altura calculada antes de saber cuánto medía). */
-  #vehicleList{padding:6px 10px 16px;}
-  .veh-item{
-    padding:10px 10px;border-radius:8px;margin-bottom:6px;background:var(--panel2);
-    border:1px solid var(--border);cursor:pointer;transition:.15s;
-  }
-  .veh-item:hover{border-color:var(--accent);}
-  .veh-top{display:flex;justify-content:space-between;align-items:center;gap:8px;}
+  html,body{margin:0;height:100%;overflow:hidden;background:var(--surface);color:var(--on-surface);
+    font-family:Roboto,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;-webkit-font-smoothing:antialiased;}
+  button{font:inherit;color:inherit;}
+  .ico{width:22px;height:22px;fill:currentColor;flex-shrink:0;}
+
   /* Tipografías de la app (res/font): Tipo Metro (Metrobús: estaciones y números de unidad), Montserrat
-     Black (sustituto libre de la letra MOVIMEX de Mexibús/Mexicable, iconografía nueva) y Rounded
-     Elegance (señalética original de Mexibús L1/L2, iconografía antigua). */
+     Black (sustituto libre de la letra MOVIMEX de Mexibús/Mexicable) y Rounded Elegance (iconografía
+     antigua de Mexibús L1/L2). */
   @font-face{font-family:'TipoMetro';src:url('fonts/tipo_metro.otf') format('opentype');font-display:swap;}
   @font-face{font-family:'Movimex';src:url('fonts/montserrat_black.ttf') format('truetype');font-display:swap;}
   @font-face{font-family:'RoundedElegance';src:url('fonts/rounded_elegance.otf') format('opentype');font-display:swap;}
-  .f-metro{font-family:'TipoMetro',-apple-system,Roboto,Arial,sans-serif;font-weight:400;letter-spacing:.03em;}
-  .f-movimex{font-family:'Movimex',-apple-system,Roboto,Arial,sans-serif;font-weight:900;}
-  .veh-eco{font-family:'TipoMetro',-apple-system,Roboto,Arial,sans-serif;font-size:15px;letter-spacing:.03em;}
-  /* Ficha de estación (como CartaEstacion de la app): nombre, servicios que paran y correspondencias. */
-  .est-card{color:#202124;max-width:270px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;}
-  .est-nombre{font-size:18px;line-height:1.2;margin:0 0 4px;}
-  .est-linea{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#5f6368;margin-bottom:8px;}
-  .est-linea img{height:18px;}
-  .est-tit{font-size:10px;text-transform:uppercase;letter-spacing:.6px;color:#5f6368;margin:8px 0 4px;}
-  .est-chips{display:flex;flex-wrap:wrap;gap:4px;}
-  .est-chip{font-size:12px;line-height:1;padding:5px 9px;border-radius:13px;color:#fff;white-space:nowrap;}
-  .est-chip.corr{background:transparent;color:#202124;border:1.5px solid;}
-  .est-rutas{font-size:12px;color:#3c4043;margin:6px 0 0;padding-left:16px;}
-  .veh-line{
-    font-size:11px;font-weight:700;color:#fff;padding:2px 8px;border-radius:6px;white-space:nowrap;
-    display:inline-flex;align-items:center;gap:4px;
-  }
+  .f-metro{font-family:'TipoMetro',Roboto,Arial,sans-serif;font-weight:400;letter-spacing:.03em;}
+  .f-movimex{font-family:'Movimex',Roboto,Arial,sans-serif;font-weight:900;}
+
+  #map{position:fixed;inset:0;}
+
+  /* Aviso superior (banner_servidor de la app): carga del mapa y errores de conexión. */
+  #banner{position:fixed;top:0;left:0;right:0;z-index:1300;background:var(--primary);color:var(--on-primary);
+    font-size:13px;font-weight:500;text-align:center;padding:7px 16px;transform:translateY(-100%);transition:transform .25s ease;}
+  #banner.visible{transform:none;}
+  body.con-banner #topBar,body.con-banner #ctrls,body.con-banner #sidebar{margin-top:32px;}
+
+  /* Barra de búsqueda en píldora (search_bar). */
+  #topBar{position:fixed;top:16px;left:16px;z-index:1100;width:380px;height:52px;border-radius:26px;
+    background:var(--surface);box-shadow:var(--sombra);display:flex;align-items:center;gap:4px;padding:0 6px 0 8px;transition:margin .25s;}
+  #topBar .app-logo{width:34px;height:34px;border-radius:50%;}
+  #searchBox{flex:1;min-width:0;height:100%;border:0;outline:0;background:transparent;color:var(--on-surface);font-size:15px;padding:0 6px;}
+  #searchBox::placeholder{color:var(--muted);}
+  .icon-btn{width:40px;height:40px;border-radius:50%;border:0;background:transparent;cursor:pointer;display:grid;place-items:center;color:var(--muted);}
+  .icon-btn:hover{background:var(--surface-2);}
+  .icon-btn.activo{color:var(--primary);background:var(--primary-container);}
+  [data-theme] .icon-btn.activo, .icon-btn.activo{color:var(--primary);}
+
+  /* Panel lateral (escritorio) / hoja inferior (teléfono): conteo, sistemas, líneas, filtros y lista. */
+  #sidebar{position:fixed;z-index:1000;top:80px;left:16px;bottom:16px;width:380px;background:var(--surface);
+    border-radius:18px;box-shadow:var(--sombra-alta);display:flex;flex-direction:column;overflow:hidden;transition:margin .25s,transform .25s ease;}
+  .sheet-handle{display:none;}
+  .panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px 16px 6px;}
+  #count{font-size:15px;font-weight:600;}
+  #statusBar{font-size:11px;color:var(--muted);}
+  .panel-scroll{flex:1;overflow-y:auto;padding:0 12px 12px;overscroll-behavior:contain;}
+  .grupo{padding:8px 4px;}
+  .grupo h2{font-size:12px;font-weight:600;color:var(--muted);margin:0 0 8px;letter-spacing:.2px;display:flex;align-items:center;gap:8px;}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;}
+  .chip{height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--outline);background:transparent;color:var(--on-surface);
+    font-size:13px;font-weight:500;cursor:pointer;user-select:none;display:inline-flex;align-items:center;gap:6px;transition:background .15s,border-color .15s;}
+  .chip:hover{background:var(--surface-2);}
+  .chip.active{background:var(--primary-container);border-color:transparent;}
+  #lineChips .chip.active{background:var(--c,var(--primary));color:#fff;}
+  .sys-row{display:flex;gap:8px;}
+  .sys-row .chip{flex:1;justify-content:center;}
+  .line-icon{width:18px;height:18px;object-fit:contain;flex-shrink:0;}
+  .clear-btn{background:none;border:0;color:var(--primary);font-size:12px;font-weight:600;cursor:pointer;padding:0;}
+  details.filtros{border:1px solid var(--outline);border-radius:12px;padding:0 12px;margin:4px 4px 8px;}
+  details.filtros summary{list-style:none;cursor:pointer;padding:12px 0;font-size:14px;font-weight:500;display:flex;align-items:center;gap:8px;}
+  details.filtros summary::-webkit-details-marker{display:none;}
+  details.filtros summary .ico{color:var(--muted);}
+  details.filtros[open] summary{border-bottom:1px solid var(--outline);}
+  .campo{display:block;padding:10px 0 0;}
+  .campo:last-child{padding-bottom:12px;}
+  .campo span{display:block;font-size:12px;color:var(--muted);margin-bottom:4px;}
+  select{width:100%;height:44px;padding:0 12px;border-radius:8px;border:1px solid var(--outline);background:var(--surface);color:var(--on-surface);font-size:14px;outline:0;}
+  select:focus{border-color:var(--primary);border-width:2px;}
+
+  /* Lista de unidades: cartas delineadas (Widget.GeoMB.Card.Lista). */
+  #vehicleList{display:flex;flex-direction:column;gap:8px;padding:4px 4px 8px;}
+  .veh-item{content-visibility:auto;contain-intrinsic-size:auto 88px;padding:12px 14px;border-radius:12px;border:1px solid var(--outline);background:var(--surface);cursor:pointer;transition:background .15s,border-color .15s;}
+  .veh-item:hover{background:var(--surface-2);}
+  .veh-top{display:flex;justify-content:space-between;align-items:center;gap:8px;}
+  .veh-eco{font-family:'TipoMetro',Roboto,Arial,sans-serif;font-size:18px;letter-spacing:.03em;}
+  .veh-line{font-size:12px;font-weight:700;color:#fff;padding:3px 9px;border-radius:12px;white-space:nowrap;display:inline-flex;align-items:center;gap:4px;}
   .veh-line .line-icon{width:14px;height:14px;}
-  .veh-route{font-size:12px;color:var(--muted);margin-top:3px;}
-  .veh-meta{font-size:11px;color:var(--muted);margin-top:4px;display:flex;gap:10px;}
-  #count{font-size:12px;color:var(--muted);padding:8px 16px 0;}
-  .empty{padding:20px 16px;color:var(--muted);font-size:13px;text-align:center;}
-  .popup-eco{font-family:'TipoMetro',-apple-system,Roboto,Arial,sans-serif;font-size:16px;letter-spacing:.03em;margin-bottom:4px;}
-  .popup-row{font-size:12px;color:var(--muted);margin-top:2px;}
-  .clear-btn{background:none;border:none;color:var(--accent);font-size:11px;cursor:pointer;padding:0;margin-left:8px;}
-  #devCredit{display:flex;align-items:center;gap:8px;padding:8px 16px 10px;font-size:11px;color:var(--muted);background:var(--panel2);text-decoration:none;}
+  .veh-route{font-size:13px;margin-top:4px;}
+  .veh-meta{font-size:12px;color:var(--muted);margin-top:4px;display:flex;gap:12px;flex-wrap:wrap;}
+  .empty{padding:24px 16px;color:var(--muted);font-size:13px;text-align:center;}
+  .pie{border-top:1px solid var(--outline);margin:8px -12px -12px;padding:12px 16px 14px;font-size:11px;line-height:1.45;color:var(--muted);}
+  .pie p{margin:0 0 6px;}
+  .pie a{color:var(--muted);}
+  #devCredit{display:flex;align-items:center;gap:8px;margin-top:6px;color:var(--muted);text-decoration:none;}
   #devCredit img{height:22px;width:auto;}
-  #acercaWeb{padding:10px 16px;font-size:11px;line-height:1.45;color:var(--muted);background:var(--panel2);}
-  #acercaWeb p{margin:0 0 6px;}
-  #acercaWeb a{color:var(--muted);}
-  #statusBar{padding:6px 16px;font-size:11px;color:var(--muted);background:var(--panel2);border-top:1px solid var(--border);}
-  ::-webkit-scrollbar{width:6px;}
-  ::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px;}
 
-  /* Chips de sistema (Metrobús/Mexibús/Mexicable): igual que .chip, pero de ancho completo
-     en una fila (son pocos, 3 como máximo) para que se lean bien en pantalla angosta. */
-  .sys-row{display:flex;gap:6px;}
-  .sys-row .chip{flex:1;text-align:center;}
+  /* Controles del mapa (panel_zoom / panel_mapa): columnas de botones redondeados a la derecha. */
+  #ctrls{position:fixed;top:16px;right:16px;z-index:1100;display:flex;flex-direction:column;gap:12px;transition:margin .25s;}
+  .ctrl-panel{background:var(--surface);border-radius:22px;box-shadow:var(--sombra);display:flex;flex-direction:column;padding:2px;}
+  .ctrl-panel .icon-btn{width:44px;height:44px;color:var(--on-surface);}
+  .ctrl-panel .icon-btn.activo{color:var(--primary);background:var(--primary-container);}
+  #afectBtn{position:relative;}
+  #afectBtn.alerta{color:var(--primary);}
+  #afectBtn.alerta::after{content:"";position:absolute;top:9px;right:10px;width:9px;height:9px;border-radius:50%;background:var(--primary);border:2px solid var(--surface);}
 
-  /* Botones flotantes (satélite + afectaciones): un wrapper con flex en vez de posicionar cada
-     uno a mano -- así no hay que calcular el ancho del de al lado (el texto de "Afectaciones"
-     cambia de ancho según el idioma/estado). z-index por encima de los controles propios del
-     mapa (zoom +/-, etc.) para que no quede tapado. */
-  #topRightControls{position:absolute; top:12px; right:12px; z-index:1100; display:flex; gap:8px;}
-  #satelliteBtn, #afectBtn{
-    background:var(--panel); color:var(--text); border:1px solid var(--border);
-    border-radius:999px; padding:8px 14px; font-size:12px; font-weight:600; cursor:pointer;
-    box-shadow:0 2px 8px rgba(0,0,0,.4); white-space:nowrap;
-  }
-  #satelliteBtn.activo{border-color:var(--accent); color:var(--accent);}
-  #afectBtn.alerta{border-color:var(--accent); color:var(--accent);}
-  #afectPanel{
-    position:absolute; top:52px; right:12px; z-index:1100; width:300px; max-height:70vh;
-    overflow-y:auto; background:var(--panel); border:1px solid var(--border); border-radius:10px;
-    box-shadow:0 4px 16px rgba(0,0,0,.5); display:none; padding:10px;
-  }
+  /* Panel de afectaciones: carta flotante a la izquierda de los controles. */
+  #afectPanel{position:fixed;top:16px;right:76px;z-index:1150;width:340px;max-height:calc(100vh - 32px);overflow-y:auto;
+    background:var(--surface);border-radius:18px;box-shadow:var(--sombra-alta);padding:14px;display:none;}
   #afectPanel.open{display:block;}
-  #afectPanel h3{margin:0 0 8px;font-size:13px;}
-  .afect-card{
-    background:var(--panel2); border:1px solid var(--border); border-radius:8px; padding:8px 10px;
-    margin-bottom:8px; font-size:12px;
-  }
-  .afect-card .afect-linea{font-weight:700; margin-bottom:3px;}
-  .afect-card .afect-estado{color:var(--accent); font-weight:600;}
-  .afect-card .afect-info{color:var(--muted); margin-top:3px;}
-  .afect-card .afect-parte + .afect-parte{border-top:1px solid rgba(255,255,255,.08); margin-top:6px; padding-top:6px;}
-  .afect-card .afect-linea .line-icon{height:18px; vertical-align:-3px;}
+  #afectPanel h3{margin:0 0 10px;font-size:16px;font-weight:600;}
+  .afect-card{border:1px solid var(--outline);border-radius:12px;padding:10px 12px;margin-bottom:8px;font-size:13px;}
+  .afect-card .afect-linea{font-weight:600;margin-bottom:4px;display:flex;align-items:center;gap:6px;}
+  .afect-card .afect-estado{color:var(--primary);font-weight:600;}
+  .afect-card .afect-info{color:var(--muted);margin-top:3px;}
+  .afect-card .afect-parte + .afect-parte{border-top:1px solid var(--outline);margin-top:6px;padding-top:6px;}
+  .afect-card .afect-linea .line-icon{height:18px;}
 
-  /* Botón de menú (solo visible en angosto) para mostrar/ocultar el sidebar como overlay. */
-  #menuBtn{display:none;}
+  /* Fichas (InfoWindow de Google Maps) con los colores de superficie del tema. Nombres de clase de
+     Google inspeccionados en vivo (no documentados): .gm-style-iw-chr = encabezado con el botón de
+     cerrar, .gm-style-iw-tc = la colita del globo. */
+  .gm-style .gm-style-iw-c,.gm-style .gm-style-iw-d,.gm-style .gm-style-iw-chr{background:var(--surface) !important;}
+  .gm-style .gm-style-iw-c{border-radius:16px !important;box-shadow:var(--sombra-alta) !important;}
+  .gm-style .gm-style-iw-tc::after{background:var(--surface) !important;}
+  .gm-style .gm-style-iw-d{color:var(--on-surface);overflow:hidden !important;}
+  .gm-ui-hover-effect > span{background-color:var(--on-surface) !important;}
+  .popup-eco{font-family:'TipoMetro',Roboto,Arial,sans-serif;font-size:20px;letter-spacing:.03em;margin-bottom:6px;}
+  .popup-row{font-size:13px;color:var(--muted);margin-top:3px;}
+  /* Ficha de estación (CartaEstacion de la app): nombre, servicios que paran y correspondencias. */
+  .est-card{color:var(--on-surface);max-width:280px;}
+  .est-nombre{font-size:20px;line-height:1.2;margin:0 0 4px;}
+  .est-linea{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);margin-bottom:6px;}
+  .est-linea img{height:18px;}
+  .est-tit{font-size:12px;font-weight:600;color:var(--muted);margin:10px 0 6px;}
+  .est-chips{display:flex;flex-wrap:wrap;gap:6px;}
+  .est-chip{font-size:12px;font-weight:500;line-height:1;padding:7px 10px;border-radius:8px;color:#fff;white-space:nowrap;}
+  .est-chip.corr{background:transparent;color:var(--on-surface);border:1.5px solid;}
+  .est-rutas{font-size:12px;margin:6px 0 0;padding-left:16px;}
 
-  /* Angosto (teléfono: Safari de iOS incluido) -- el sidebar de 360px fijo no entra en pantalla.
-     Se vuelve un panel que se superpone al mapa, oculto por defecto. */
+  /* Teléfono: la lista pasa a ser una HOJA INFERIOR (como la carta de la app) que se arrastra/toca para
+     abrir; la búsqueda ocupa el ancho y los controles bajan un poco. */
   @media (max-width:768px){
-    #app{flex-direction:column;}
-    #sidebar{
-      position:absolute; inset:0; width:100%; min-width:0; z-index:1200;
-      transform:translateX(-100%); transition:transform .2s ease; max-width:100%;
-    }
-    #sidebar.open{transform:translateX(0);}
-    #map{width:100%; height:100%;}
-    #menuBtn{
-      display:block; position:absolute; top:12px; left:12px; z-index:1100; background:var(--panel);
-      color:var(--text); border:1px solid var(--border); border-radius:999px; padding:8px 12px;
-      font-size:16px; cursor:pointer; box-shadow:0 2px 8px rgba(0,0,0,.4);
-    }
-    #afectPanel{width:min(300px, calc(100vw - 24px));}
+    #topBar{left:12px;right:12px;width:auto;top:12px;}
+    #ctrls{top:76px;right:12px;}
+    #afectPanel{top:76px;left:12px;right:68px;width:auto;max-height:calc(100vh - 200px);}
+    #sidebar{top:auto;left:0;right:0;bottom:0;width:auto;height:min(78vh,640px);border-radius:28px 28px 0 0;
+      transform:translateY(calc(100% - 132px));margin-top:0 !important;}
+    #sidebar.open{transform:none;z-index:1250;}
+    .sheet-handle{display:block;width:100%;padding:10px 0 2px;border:0;background:transparent;cursor:pointer;}
+    .sheet-handle::before{content:"";display:block;width:32px;height:4px;border-radius:2px;background:var(--outline);margin:0 auto;}
+    .panel-head{padding-top:4px;cursor:pointer;}
   }
-
-  /* InfoWindow de Google Maps (popup de unidad): tema oscuro, igual que el resto de la UI.
-     Nombres de clase reales (inspeccionados en vivo, no documentados por Google y pueden
-     cambiar entre versiones): .gm-style-iw-chr es el header que envuelve el botón de cerrar
-     -- sin esto se quedaba blanco (la franja junto al botón "X"); la colita del globo usa
-     .gm-style-iw-tc (NO .gm-style-iw-t, que no existe en esta versión). */
-  .gm-style .gm-style-iw-c, .gm-style .gm-style-iw-d, .gm-style .gm-style-iw-chr{background:var(--panel2) !important;}
-  .gm-style .gm-style-iw-tc::after{background:var(--panel2) !important;}
-  .gm-style .gm-style-iw-d{color:var(--text);}
-  .gm-ui-hover-effect > span{background-color:var(--text) !important;}
-  /* Google fuerza overflow:scroll en el contenido aunque nunca haga falta (el texto del popup
-     siempre cabe, confirmado: scrollHeight==clientHeight) -- cada navegador reserva/pinta esa
-     barra de desplazamiento distinto (en Safari se ve clara, sin que el tema oscuro la alcance).
-     Mejor quitar la necesidad de que exista en vez de perseguir su estilo entre navegadores. */
-  .gm-style .gm-style-iw-d{overflow:hidden !important;}
+  @media (prefers-reduced-motion:reduce){*{transition:none !important;}}
 </style>
 </head>
 <body>
-<button id="menuBtn" onclick="document.getElementById('sidebar').classList.toggle('open')">☰</button>
-<div id="topRightControls">
-  <button id="satelliteBtn" onclick="toggleSatellite()">🛰 Satélite</button>
-  <button id="afectBtn" onclick="toggleAfectPanel()">⚠ Afectaciones</button>
+<div id="map" role="region" aria-label="Mapa de unidades en tiempo real"></div>
+<div id="banner" role="status" aria-live="polite"></div>
+
+<div id="topBar">
+  <img src="icons/app/ic_launcher.webp" alt="GeoMB" class="app-logo">
+  <input type="text" id="searchBox" placeholder="Buscar unidad (número económico)" aria-label="Buscar unidad por número económico" inputmode="numeric" autocomplete="off">
+  <button class="icon-btn" id="filtrosBtn" onclick="abrirFiltros()" title="Filtros" aria-label="Filtros">
+    <svg class="ico" viewBox="0 0 24 24"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+  </button>
+</div>
+
+<div id="ctrls">
+  <div class="ctrl-panel">
+    <button class="icon-btn" onclick="map && map.setZoom(map.getZoom() + 1)" title="Acercar" aria-label="Acercar">
+      <svg class="ico" viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg></button>
+    <button class="icon-btn" onclick="map && map.setZoom(map.getZoom() - 1)" title="Alejar" aria-label="Alejar">
+      <svg class="ico" viewBox="0 0 24 24"><path d="M19 13H5v-2h14v2z"/></svg></button>
+  </div>
+  <div class="ctrl-panel">
+    <button class="icon-btn" onclick="centrarEnCercana(true)" title="Estación más cercana" aria-label="Centrar en la estación más cercana">
+      <svg class="ico" viewBox="0 0 24 24"><path d="M12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm8.94 3A8.994 8.994 0 0 0 13 3.06V1h-2v2.06A8.994 8.994 0 0 0 3.06 11H1v2h2.06A8.994 8.994 0 0 0 11 20.94V23h2v-2.06A8.994 8.994 0 0 0 20.94 13H23v-2h-2.06zM12 19c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/></svg></button>
+    <button class="icon-btn" id="satelliteBtn" onclick="toggleSatellite()" title="Satélite" aria-label="Vista satélite">
+      <svg class="ico" viewBox="0 0 24 24"><path d="M11.99 18.54l-7.37-5.73L3 14.07l9 7 9-7-1.63-1.27-7.38 5.74zM12 16l7.36-5.73L21 9l-9-7-9 7 1.63 1.27L12 16z"/></svg></button>
+    <button class="icon-btn" id="afectBtn" onclick="toggleAfectPanel()" title="Afectaciones" aria-label="Afectaciones del servicio">
+      <svg class="ico" viewBox="0 0 24 24"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg></button>
+  </div>
 </div>
 <div id="afectPanel"></div>
-<main id="app">
-  <div id="sidebar">
-    <header>
-      <h1><img src="icons/app/ic_launcher.webp" alt="" class="app-logo"> GeoMB — Mapa CDMX/Edomex</h1>
-      <p>Metrobús, Mexibús y Mexicable en un mismo mapa</p>
-    </header>
 
-    <div class="section">
-      <h2>Sistema en el mapa</h2>
+<aside id="sidebar" aria-label="Unidades en servicio">
+  <button class="sheet-handle" onclick="toggleHoja()" aria-label="Mostrar u ocultar la lista"></button>
+  <div class="panel-head" onclick="if (window.matchMedia('(max-width:768px)').matches) toggleHoja()">
+    <div>
+      <div id="count">Cargando…</div>
+      <div id="statusBar">Cargando datos…</div>
+    </div>
+  </div>
+  <div class="panel-scroll">
+    <div class="grupo">
       <div class="sys-row">
         <div class="chip active" id="chipMetrobus" onclick="toggleSistema('metrobus')">Metrobús</div>
         <div class="chip active" id="chipMexibus" onclick="toggleSistema('mexibus')">Mexibús</div>
         <div class="chip active" id="chipMexicable" onclick="toggleSistema('mexicable')">Mexicable</div>
       </div>
     </div>
-
-    <div class="section">
-      <h2>Buscar unidad (número económico)</h2>
-      <input type="text" id="searchBox" placeholder="Ej. 2306" />
-    </div>
-
-    <div class="section">
-      <h2>Línea <button class="clear-btn" onclick="clearFilter('line')">limpiar</button></h2>
+    <div class="grupo">
+      <h2>Línea <button class="clear-btn" onclick="clearFilter('line')">Limpiar</button></h2>
       <div class="chips" id="lineChips"></div>
     </div>
-
-    <div class="section">
-      <h2>Destino</h2>
-      <select id="destinoSelect" aria-label="Filtrar por destino"><option value="">Todos</option></select>
-    </div>
-
-    <div class="section">
-      <h2>Ruta / variante</h2>
-      <select id="routeSelect" aria-label="Filtrar por ruta o variante"><option value="">Todas</option></select>
-    </div>
-
-    <div class="section">
-      <h2>Empresa / concesionario</h2>
-      <select id="empresaSelect" aria-label="Filtrar por empresa o concesionario"><option value="">Todas</option></select>
-    </div>
-
-    <div id="count">Cargando…</div>
+    <details class="filtros" id="filtros">
+      <summary><svg class="ico" viewBox="0 0 24 24"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg> Filtros</summary>
+      <label class="campo"><span>Destino</span>
+        <select id="destinoSelect"><option value="">Todos</option></select></label>
+      <label class="campo"><span>Ruta / variante</span>
+        <select id="routeSelect"><option value="">Todas</option></select></label>
+      <label class="campo"><span>Empresa / concesionario</span>
+        <select id="empresaSelect"><option value="">Todas</option></select></label>
+    </details>
     <div id="vehicleList"></div>
-    <div id="statusBar">Cargando datos…</div>
-    <div id="acercaWeb">
-      <p>GeoMB muestra en un mapa la ubicación estimada de las unidades de Metrobús de la Ciudad de México y de
-        Mexibús y Mexicable del Estado de México, con sus rutas, destinos, empresas y las afectaciones del
-        servicio. Las posiciones provienen de fuentes públicas y pueden tener retraso o errores.</p>
-      <p>GeoMB es una app independiente: no es oficial ni está afiliada a Metrobús, Mexibús, Mexicable ni a los
+    <div class="pie">
+      <p>Ubicación estimada de las unidades de Metrobús (CDMX), Mexibús y Mexicable (Edomex), con sus rutas,
+        empresas y afectaciones. Las posiciones vienen de fuentes públicas y pueden tener retraso o errores.
+        GeoMB es una app independiente: no es oficial ni está afiliada a Metrobús, Mexibús, Mexicable ni a los
         gobiernos de la Ciudad de México o del Estado de México.</p>
       <p><a href="/privacy">Privacidad</a> · <a href="/terms">Términos</a> ·
         <a href="mailto:abraham566712@gmail.com">Contacto</a></p>
+      <a id="devCredit" href="/desarrollador">Desarrollado por <img src="icons/dev/ag_developments_naranja_oscuro.svg" alt="Abraham Gutierrez Developments"></a>
     </div>
-    <a id="devCredit" href="/desarrollador">Desarrollado por <img src="icons/dev/ag_developments_naranja_oscuro.svg" alt="Abraham Gutierrez Developments"></a>
   </div>
-  <div id="map" role="region" aria-label="Mapa de unidades en tiempo real"></div>
-</main>
+</aside>
 
 <script src="https://unpkg.com/papaparse@5.4.1/papaparse.min.js" integrity="sha384-D/t0ZMqQW31H3az8ktEiNb39wyKnS82iFY52QPACM+IjKW3jDUhyIgh2PApRqJZs" crossorigin="anonymous"></script>
 <script>
@@ -284,7 +300,31 @@ const routeById = {};
 // frentes, catálogos) antes de pintar el primer trazo.
 let metrobusTrazos = [];   // Metrobús 1-7 por tramos, los mismos del GTFS de la app (data/metrobus_trazos.json)
 const jsonOpc = (url, opc) => fetch(url, opc).then(r => r.ok ? r.json() : null).catch(() => null);
-function estado(t){ document.getElementById('statusBar').textContent = t; }
+// Barra de estado del panel + aviso rojo superior (banner_servidor de la app) mientras carga o si falla.
+let timerBanner = 0;
+function estado(t, aviso){
+  document.getElementById('statusBar').textContent = t;
+  const b = document.getElementById('banner');
+  const mostrar = aviso !== undefined ? aviso : /^(Cargando|Error)/.test(t);
+  clearTimeout(timerBanner);
+  if (mostrar) { b.textContent = t; b.classList.add('visible'); document.body.classList.add('con-banner'); }
+  else { b.classList.remove('visible'); document.body.classList.remove('con-banner'); }
+}
+function avisoBreve(t){
+  estado(document.getElementById('statusBar').textContent, false);
+  const b = document.getElementById('banner');
+  b.textContent = t; b.classList.add('visible'); document.body.classList.add('con-banner');
+  timerBanner = setTimeout(() => { b.classList.remove('visible'); document.body.classList.remove('con-banner'); }, 4000);
+}
+
+// Hoja inferior (teléfono) y filtros.
+function toggleHoja(forzar){ document.getElementById('sidebar').classList.toggle('open', forzar); }
+function abrirFiltros(){
+  const f = document.getElementById('filtros');
+  if (window.matchMedia('(max-width:768px)').matches) toggleHoja(true);
+  f.open = true;
+  f.scrollIntoView({block:'nearest', behavior:'smooth'});
+}
 
 async function loadData(){
   initMap();
@@ -361,9 +401,9 @@ function siguienteCuadro(){ return new Promise(ok => requestAnimationFrame(() =>
 // Como aplicarCentro() de la app: recuadro de ±500 m alrededor de la estación más cercana. Solo si
 // el navegador da la ubicación en pocos segundos; si no (sin permiso, sin GPS), se queda la vista
 // general de la ciudad.
-function centrarEnCercana(){
+function centrarEnCercana(manual){
   return new Promise(ok => {
-    if (!navigator.geolocation) return ok();
+    if (!navigator.geolocation) { if (manual) avisoBreve('Tu navegador no da la ubicación.'); return ok(); }
     const fin = setTimeout(ok, 5000);
     navigator.geolocation.getCurrentPosition(pos => {
       clearTimeout(fin);
@@ -376,9 +416,10 @@ function centrarEnCercana(){
       if (mejor && dMejor < 30000) {
         const dLat = 500 / 111320, dLng = 500 / (111320 * Math.cos(mejor.lat * Math.PI / 180));
         map.fitBounds({north: mejor.lat + dLat, south: mejor.lat - dLat, east: mejor.lng + dLng, west: mejor.lng - dLng}, 0);
-      }
+      } else if (manual) avisoBreve('Estás fuera de la zona de Metrobús, Mexibús y Mexicable.');
       ok();
-    }, () => { clearTimeout(fin); ok(); }, {enableHighAccuracy: false, timeout: 5000, maximumAge: 300000});
+    }, () => { clearTimeout(fin); if (manual) avisoBreve('No se pudo obtener tu ubicación (revisa el permiso del navegador).'); ok(); },
+    {enableHighAccuracy: false, timeout: 5000, maximumAge: 300000});
   });
 }
 
@@ -414,10 +455,9 @@ async function refreshVehicles(){
     vehiclesData.forEach(v => v.empresa = empresaMap[v.label] || 'Sin asignar');
     drawVehicles(true);
     renderList();
-    document.getElementById('statusBar').textContent =
-      'Última actualización: ' + new Date().toLocaleTimeString();
+    estado('Última actualización: ' + new Date().toLocaleTimeString());
   } catch(e) {
-    document.getElementById('statusBar').textContent = 'Error al actualizar: ' + e.message;
+    estado('Error al actualizar las unidades. Reintentando…');
   } finally {
     pidiendo = false;
     programarPoll();
@@ -429,11 +469,23 @@ async function refreshVehicles(){
 // overlay de su propio map con .setMap(map|null).
 function capaVacia(arr){ arr.forEach(o => o.setMap(null)); arr.length = 0; }
 
+// Claro: mapa normal sin negocios (no compiten con los pictogramas). Oscuro: DARK_MAP_STYLE.
+const LIGHT_MAP_STYLE = [{featureType:'poi.business', stylers:[{visibility:'off'}]},
+  {featureType:'poi', elementType:'labels.icon', stylers:[{visibility:'off'}]}];
+function estiloMapa(){
+  const t = document.documentElement.dataset.theme;
+  const oscuro = t ? t === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+  return oscuro ? DARK_MAP_STYLE : LIGHT_MAP_STYLE;
+}
+
 function initMap(){
   map = new google.maps.Map(document.getElementById('map'), {
-    center:{lat:19.4326, lng:-99.1332}, zoom:12, styles:DARK_MAP_STYLE,
-    disableDefaultUI:false, fullscreenControl:false, streetViewControl:false, mapTypeControl:false,
+    center:{lat:19.4326, lng:-99.1332}, zoom:12, styles:estiloMapa(),
+    disableDefaultUI:true, clickableIcons:false, gestureHandling:'greedy',
   });
+  // Tema del mapa según el del sistema (DayNight, como la app); cambia en vivo.
+  const mq = window.matchMedia('(prefers-color-scheme: dark)');
+  (mq.addEventListener ? mq.addEventListener.bind(mq, 'change') : mq.addListener.bind(mq))(() => map.setOptions({styles: estiloMapa()}));
   routesLayer = []; stopsLayer = [];
   mexibusRoutesLayer = []; mexibusStopsLayer = [];
   mexicableRoutesLayer = []; mexicableStopsLayer = [];
@@ -984,7 +1036,7 @@ function buildLineChips(){
     const chip = document.createElement('div');
     chip.className = 'chip';
     chip.innerHTML = `<img class="line-icon" src="icons/lineas/linea_${line}.png" alt="" onerror="this.remove()"> Línea ${line}`;
-    chip.style.borderColor = LINE_COLORS[line];
+    chip.style.setProperty('--c', LINE_COLORS[line] || '#C8103E');
     chip.onclick = () => {
       selectedLine = selectedLine === line ? null : line;
       document.querySelectorAll('#lineChips .chip').forEach(c=>c.classList.remove('active'));
@@ -1054,29 +1106,39 @@ function renderList(){
     return;
   }
 
-  vehicles.sort((a,b)=> (a.line||'').localeCompare(b.line||'') || a.label.localeCompare(b.label));
+  // Con línea primero (por línea y económico); las que aún no tienen ruta asignada, al final.
+  vehicles.sort((a,b)=> (!a.line - !b.line) || (a.line||'').localeCompare(b.line||'') || a.label.localeCompare(b.label));
 
-  list.innerHTML = vehicles.map(v => `
-    <div class="veh-item" onclick="focusVehicle('${v.id}')">
+  list.innerHTML = vehicles.map(v => {
+    const linea = LINE_COLORS[v.line] ? v.line : '';
+    const ruta = (v.origen || v.destino)
+      ? `${escapeHtml(v.origen || '—')} → ${escapeHtml(v.destino || '—')}` : 'Sin ruta asignada';
+    return `
+    <div class="veh-item" data-id="${escapeHtml(String(v.id || v.label))}">
       <div class="veh-top">
-        <span class="veh-eco">Eco. ${v.label}</span>
-        <span class="veh-line" style="background:${LINE_COLORS[v.line]||'#666'}">
-          ${v.line ? `<img class="line-icon" src="icons/lineas/linea_${v.line}.png" alt="" onerror="this.remove()">` : ''}L${v.line||'-'}
-        </span>
+        <span class="veh-eco">${escapeHtml(v.label)}</span>
+        ${linea ? `<span class="veh-line" style="background:${LINE_COLORS[linea]}">
+          <img class="line-icon" src="icons/lineas/linea_${linea}.png" alt="" onerror="this.remove()">Línea ${linea}</span>` : ''}
       </div>
-      <div class="veh-route">${v.origen||'—'} → ${v.destino||'—'}</div>
+      <div class="veh-route">${ruta}</div>
       <div class="veh-meta">
-        <span>${v.empresa}</span>
-        <span>Placa ${v.plate||'—'}</span>
+        <span>${escapeHtml(v.empresa)}</span>
+        <span>Placa ${escapeHtml(v.plate || '—')}</span>
       </div>
-    </div>
-  `).join('');
+    </div>`;
+  }).join('');
 }
+
+document.getElementById('vehicleList').addEventListener('click', ev => {
+  const it = ev.target.closest('.veh-item');
+  if (it) focusVehicle(it.dataset.id);
+});
 
 function focusVehicle(id){
   const marker = vehicleMarkers[id];
   if (!marker) return;
   if (!marker.getMap()) { marker.setOpacity(1); marker.setMap(map); }
+  if (window.matchMedia('(max-width:768px)').matches) toggleHoja(false);   // la hoja no tapa la unidad
   map.panTo(marker.getPosition());
   map.setZoom(15);
   google.maps.event.trigger(marker, 'click');
@@ -1095,8 +1157,7 @@ document.getElementById('empresaSelect').addEventListener('change', ()=>{drawVeh
 // initMap() necesita `google.maps` ya definido.
 window.iniciarMapa = function(){ loadData(); };
 window.gm_authFailure = function(){
-  document.getElementById('statusBar').textContent =
-    'No se pudo cargar Google Maps (key/dominio no autorizado). Revisa la consola.';
+  estado('Error: no se pudo cargar Google Maps (key o dominio no autorizado).', true);
 };
 </script>
 <!-- Key PROPIA del mapa web (separada de la de la app Android, com.google.android.geo.API_KEY en
