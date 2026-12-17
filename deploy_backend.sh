@@ -59,7 +59,7 @@ scp -i "$KEY" account_deletion.py index.html "$HOST:${WEBDIR}/"
 # Jornadas por route_id (letrero de TODAS las unidades, ver jornadas_backend.py): el módulo + sus datos.
 # data/jornadas.json lo genera el server con cada GTFS estático (no se sube); jornadas_inicial.json es la semilla.
 scp -i "$KEY" jornadas_backend.py admin_bloqueos.py "$HOST:${WEBDIR}/"
-scp -i "$KEY" data/jornadas_estaciones.json data/patios.json data/jornadas_inicial.json "$HOST:${WEBDIR}/data/"
+scp -i "$KEY" data/jornadas_estaciones.json data/patios.json data/jornadas_inicial.json data/metrobus_trazos.json "$HOST:${WEBDIR}/data/"
 scp -i "$KEY" templates/*.html "$HOST:${WEBDIR}/templates/"
 scp -i "$KEY" icons/dev/*.svg "$HOST:${WEBDIR}/icons/dev/"
 # Scraper (metrobus-push, /home/ubuntu): push_metrobus.py (escribe el estado Metrobus) +

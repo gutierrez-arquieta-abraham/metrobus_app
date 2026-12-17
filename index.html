@@ -259,23 +259,45 @@ const sistemasActivos = {metrobus:true, mexibus:true, mexicable:true};
 
 const routeById = {};
 
-async function loadData(){
-  const [routesRes, stopsRes, vehiclesRes, mexibusRes, metrobusEstRes] = await Promise.all([
-    fetch('data/routes.json'), fetch('data/stops.json'), fetch('data/vehicles.json'),
-    fetch('data/mexibus_mapa.json').catch(()=>null),
-    fetch('data/metrobus_estaciones.json').catch(()=>null),
-  ]);
-  routesData = await routesRes.json();
-  stopsData = await stopsRes.json();
-  vehiclesData = await vehiclesRes.json();
-  routesData.forEach(r => routeById[r.route_id] = r);
-  try { mexibusLineas = mexibusRes && mexibusRes.ok ? (await mexibusRes.json()).lineas : []; }
-  catch(e) { mexibusLineas = []; }   // sin este archivo, el mapa sigue funcionando solo con Metrobús
-  try { metrobusLineas = metrobusEstRes && metrobusEstRes.ok ? (await metrobusEstRes.json()).lineas : []; }
-  catch(e) { metrobusLineas = []; }  // sin este archivo, drawStops() cae a los puntos blancos genéricos
+// CARGA POR FASES, con la misma jerarquía que la app (MapFragment): 1) trazos de las líneas,
+// 2) pictogramas de estación, 3) unidades -- estas cuando el mapa ya se centró (estación más
+// cercana, ±500 m, si el navegador da la ubicación) y solo las de la zona visible. Mientras, la
+// barra de estado dice en qué fase va. Antes se bajaba TODO (routes.json de 600 KB, stops, 43
+// frentes, catálogos) antes de pintar el primer trazo.
+let metrobusTrazos = [];   // Metrobús 1-7 por tramos, los mismos del GTFS de la app (data/metrobus_trazos.json)
+const jsonOpc = (url, opc) => fetch(url, opc).then(r => r.ok ? r.json() : null).catch(() => null);
+function estado(t){ document.getElementById('statusBar').textContent = t; }
 
+async function loadData(){
+  initMap();
+  // Fase 1: trazos (Metrobús de la app + Mexibús/Mexicable).
+  estado('Cargando mapa… trazos de las líneas');
+  const pEst = jsonOpc('data/metrobus_estaciones.json');                       // ya en camino
+  const pVeh = jsonOpc('data/vehicles.json', {cache: 'no-store'});
+  const pRoutes = jsonOpc('data/routes.json');
+  const pFrentes = precargarFrentes();                                          // imágenes en segundo plano
+  const [trazos, mexibus] = await Promise.all([jsonOpc('data/metrobus_trazos.json'), jsonOpc('data/mexibus_mapa.json')]);
+  metrobusTrazos = (trazos && trazos.lineas) || [];
+  mexibusLineas = (mexibus && mexibus.lineas) || [];
+  if (!metrobusTrazos.length) { routesData = (await pRoutes) || []; }   // respaldo: trazo por route_id
+  drawRoutes();
+  drawMexibus();
+  await siguienteCuadro();
+
+  // Fase 2: estaciones + centrar en la más cercana (en paralelo con la ubicación).
+  estado('Cargando mapa… estaciones');
+  const est = await pEst;
+  metrobusLineas = (est && est.lineas) || [];
+  if (!metrobusLineas.length) stopsData = (await jsonOpc('data/stops.json')) || [];
+  drawStops();
+  const pCentro = centrarEnCercana();   // la ubicación se pide mientras bajan los catálogos
+  await siguienteCuadro();
+
+  // Fase 3: unidades (catálogos de empresa/modelo y frentes en paralelo); se dibujan cuando el
+  // mapa ya se centró.
+  estado('Cargando mapa… unidades');
   // Optional empresas CSV — silently ignored if missing
-  try {
+  const cargarEmpresas = async () => { try {
     const empRes = await fetch('data/empresas.csv');
     if (empRes.ok) {
       const text = await empRes.text();
@@ -284,13 +306,11 @@ async function loadData(){
         if(row.numero_economico) empresaMap[row.numero_economico.trim()] = row.empresa.trim();
       });
     }
-  } catch(e) { /* no empresas file yet */ }
-
-  vehiclesData.forEach(v => v.empresa = empresaMap[v.label] || 'Sin asignar');
+  } catch(e) { /* no empresas file yet */ } };
 
   // Catálogo de modelos (el mismo de la app): marca/modelo de cada económico para dibujar el
   // FRENTE de la unidad como marcador. Sin él, las unidades quedan como punto de color.
-  try {
+  const cargarModelos = async () => { try {
     const modRes = await fetch('data/modelos.csv', {cache:'no-store'});
     if (modRes.ok) {
       Papa.parse(await modRes.text(), {header:true, skipEmptyLines:true}).data.forEach(row => {
@@ -298,21 +318,47 @@ async function loadData(){
         if (eco) modeloMap[eco] = {marca: row.marca || '', modelo: row.modelo || ''};
       });
     }
-  } catch(e) { /* sin catálogo: puntos de color */ }
-  await precargarFrentes();
-
-  initMap();
-  drawRoutes();
-  drawStops();
-  drawMexibus();
+  } catch(e) { /* sin catálogo: puntos de color */ } };
+  await Promise.all([cargarEmpresas(), cargarModelos(), pFrentes, pCentro]);
+  vehiclesData = (await pVeh) || [];
+  vehiclesData.forEach(v => v.empresa = empresaMap[v.label] || 'Sin asignar');
+  routesData = routesData.length ? routesData : ((await pRoutes) || []);
+  routesData.forEach(r => routeById[r.route_id] = r);
   buildLineChips();
   buildSelects();
   drawVehicles();
   renderList();
+  estado('Última actualización: ' + new Date().toLocaleTimeString());
 
   startLivePolling();
   refreshAfectaciones();
   setInterval(refreshAfectaciones, POLL_MS);
+}
+
+function siguienteCuadro(){ return new Promise(ok => requestAnimationFrame(() => setTimeout(ok, 0))); }
+
+// Como aplicarCentro() de la app: recuadro de ±500 m alrededor de la estación más cercana. Solo si
+// el navegador da la ubicación en pocos segundos; si no (sin permiso, sin GPS), se queda la vista
+// general de la ciudad.
+function centrarEnCercana(){
+  return new Promise(ok => {
+    if (!navigator.geolocation) return ok();
+    const fin = setTimeout(ok, 5000);
+    navigator.geolocation.getCurrentPosition(pos => {
+      clearTimeout(fin);
+      const yo = {lat: pos.coords.latitude, lng: pos.coords.longitude};
+      let mejor = null, dMejor = Infinity;
+      const revisar = (lat, lng) => { const d = distM(yo, {lat, lng}); if (d < dMejor) { dMejor = d; mejor = {lat, lng}; } };
+      metrobusLineas.forEach(l => (l.estaciones || []).forEach(e => revisar(e.lat, e.lon)));
+      mexibusLineas.forEach(l => (l.estaciones || []).forEach(e => revisar(e.lat, e.lon)));
+      // Fuera de la zona de cobertura (más de 30 km de cualquier estación): vista general.
+      if (mejor && dMejor < 30000) {
+        const dLat = 500 / 111320, dLng = 500 / (111320 * Math.cos(mejor.lat * Math.PI / 180));
+        map.fitBounds({north: mejor.lat + dLat, south: mejor.lat - dLat, east: mejor.lng + dLng, west: mejor.lng - dLng}, 0);
+      }
+      ok();
+    }, () => { clearTimeout(fin); ok(); }, {enableHighAccuracy: false, timeout: 5000, maximumAge: 300000});
+  });
 }
 
 // ---- Polling de tiempo real ----
@@ -422,6 +468,16 @@ function toLatLngPath(pares){
 
 function drawRoutes(){
   capaVacia(routesLayer);
+  if (metrobusTrazos.length) {
+    // Los mismos tramos del GTFS que dibuja la app (sin duplicados): ~8.5 mil puntos en vez de ~24 mil.
+    metrobusTrazos.forEach(l => {
+      const color = LINE_COLORS[String(l.numero)] || l.color || '#888';
+      l.segmentos.forEach(t => routesLayer.push(new google.maps.Polyline({
+        path: toLatLngPath(t), strokeColor:color, strokeWeight:4, strokeOpacity:0.8, map,
+      })));
+    });
+    return;
+  }
   const seen = new Set();
   routesData.forEach(r => {
     if (!r.shape || !r.shape.length) return;

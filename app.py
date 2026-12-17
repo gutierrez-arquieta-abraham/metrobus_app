@@ -847,7 +847,7 @@ def device_actualizar_ubicacion():
 _PUBLICOS_PREFIJOS = ('icons/',)
 _PUBLICOS_DATA = {
     'data/routes.json', 'data/stops.json', 'data/mexibus_mapa.json',
-    'data/metrobus_estaciones.json', 'data/empresas.csv',
+    'data/metrobus_estaciones.json', 'data/metrobus_trazos.json', 'data/empresas.csv',
 }
 
 
