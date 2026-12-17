@@ -3,7 +3,17 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Metrobús CDMX — Mapa en tiempo real</title>
+<title>GeoMB — Metrobús, Mexibús y Mexicable en tiempo real</title>
+<meta name="description" content="Mapa en tiempo real de las unidades de Metrobús (CDMX), Mexibús y Mexicable (Estado de México): ubicación estimada, rutas, empresas y afectaciones del servicio. App independiente, no oficial.">
+<link rel="canonical" href="https://geomb.duckdns.org/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="GeoMB">
+<meta property="og:title" content="GeoMB — Metrobús, Mexibús y Mexicable en tiempo real">
+<meta property="og:description" content="Ubicación estimada de las unidades, rutas y afectaciones del servicio. App independiente, no oficial.">
+<meta property="og:url" content="https://geomb.duckdns.org/">
+<meta property="og:image" content="https://geomb.duckdns.org/icons/app/ic_launcher.webp">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://geomb.duckdns.org/icons/app/ic_launcher.webp">
 <link rel="icon" type="image/webp" href="icons/app/ic_launcher.webp">
 <style>
   :root{
@@ -12,7 +22,7 @@
   }
   *{box-sizing:border-box;}
   html,body{margin:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--text);}
-  #app{display:flex;height:100vh;width:100vw;}
+  #app{display:flex;height:100vh;width:100%;}
   /* overflow-y:auto (no 'hidden'): en pantallas cortas, el header+filtros por sí solos ya no
      cabían en 100vh y todo lo de abajo (lista de unidades, barra de estado) quedaba cortado SIN
      forma de llegar ahí -- confirmado: scrollHeight > clientHeight con 'hidden' en esos casos. */
@@ -65,6 +75,9 @@
   .clear-btn{background:none;border:none;color:var(--accent);font-size:11px;cursor:pointer;padding:0;margin-left:8px;}
   #devCredit{display:flex;align-items:center;gap:8px;padding:8px 16px 10px;font-size:11px;color:var(--muted);background:var(--panel2);text-decoration:none;}
   #devCredit img{height:22px;width:auto;}
+  #acercaWeb{padding:10px 16px;font-size:11px;line-height:1.45;color:var(--muted);background:var(--panel2);}
+  #acercaWeb p{margin:0 0 6px;}
+  #acercaWeb a{color:var(--muted);}
   #statusBar{padding:6px 16px;font-size:11px;color:var(--muted);background:var(--panel2);border-top:1px solid var(--border);}
   ::-webkit-scrollbar{width:6px;}
   ::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px;}
@@ -147,7 +160,7 @@
   <button id="afectBtn" onclick="toggleAfectPanel()">⚠ Afectaciones</button>
 </div>
 <div id="afectPanel"></div>
-<div id="app">
+<main id="app">
   <div id="sidebar">
     <header>
       <h1><img src="icons/app/ic_launcher.webp" alt="" class="app-logo"> GeoMB — Mapa CDMX/Edomex</h1>
@@ -175,28 +188,37 @@
 
     <div class="section">
       <h2>Destino</h2>
-      <select id="destinoSelect"><option value="">Todos</option></select>
+      <select id="destinoSelect" aria-label="Filtrar por destino"><option value="">Todos</option></select>
     </div>
 
     <div class="section">
       <h2>Ruta / variante</h2>
-      <select id="routeSelect"><option value="">Todas</option></select>
+      <select id="routeSelect" aria-label="Filtrar por ruta o variante"><option value="">Todas</option></select>
     </div>
 
     <div class="section">
       <h2>Empresa / concesionario</h2>
-      <select id="empresaSelect"><option value="">Todas</option></select>
+      <select id="empresaSelect" aria-label="Filtrar por empresa o concesionario"><option value="">Todas</option></select>
     </div>
 
     <div id="count">Cargando…</div>
     <div id="vehicleList"></div>
     <div id="statusBar">Cargando datos…</div>
+    <div id="acercaWeb">
+      <p>GeoMB muestra en un mapa la ubicación estimada de las unidades de Metrobús de la Ciudad de México y de
+        Mexibús y Mexicable del Estado de México, con sus rutas, destinos, empresas y las afectaciones del
+        servicio. Las posiciones provienen de fuentes públicas y pueden tener retraso o errores.</p>
+      <p>GeoMB es una app independiente: no es oficial ni está afiliada a Metrobús, Mexibús, Mexicable ni a los
+        gobiernos de la Ciudad de México o del Estado de México.</p>
+      <p><a href="/privacy">Privacidad</a> · <a href="/terms">Términos</a> ·
+        <a href="mailto:abraham566712@gmail.com">Contacto</a></p>
+    </div>
     <a id="devCredit" href="/desarrollador">Desarrollado por <img src="icons/dev/ag_developments_naranja_oscuro.svg" alt="Abraham Gutierrez Developments"></a>
   </div>
-  <div id="map"></div>
-</div>
+  <div id="map" role="region" aria-label="Mapa de unidades en tiempo real"></div>
+</main>
 
-<script src="https://unpkg.com/papaparse@5.4.1/papaparse.min.js"></script>
+<script src="https://unpkg.com/papaparse@5.4.1/papaparse.min.js" integrity="sha384-D/t0ZMqQW31H3az8ktEiNb39wyKnS82iFY52QPACM+IjKW3jDUhyIgh2PApRqJZs" crossorigin="anonymous"></script>
 <script>
 // Estilo oscuro del mapa (equivalente al tile dark_all que se usaba con Leaflet/CARTO).
 const DARK_MAP_STYLE = [

@@ -842,8 +842,58 @@ def device_actualizar_ubicacion():
     return {'ok': True}
 
 
+# Archivos públicos. Antes esta ruta servía CUALQUIER archivo de la carpeta del proyecto (código .py,
+# .git/, docs/, estado interno en data/); ahora solo lo que la web y la app usan de verdad.
+_PUBLICOS_PREFIJOS = ('icons/',)
+_PUBLICOS_DATA = {
+    'data/routes.json', 'data/stops.json', 'data/mexibus_mapa.json',
+    'data/metrobus_estaciones.json', 'data/empresas.csv',
+}
+
+
+def es_archivo_publico(path):
+    p = (path or '').replace('\\', '/')
+    if not p or p.startswith('/') or '..' in p.split('/') or any(s.startswith('.') for s in p.split('/')):
+        return False
+    return p in _PUBLICOS_DATA or p.startswith(_PUBLICOS_PREFIJOS)
+
+
+@app.route('/robots.txt')
+def robots_txt():
+    texto = ('User-agent: *\n'
+             'Disallow: /admin/\n'
+             'Disallow: /api/\n'
+             'Disallow: /data/\n'
+             'Disallow: /device/\n'
+             'Sitemap: https://geomb.duckdns.org/sitemap.xml\n')
+    return Response(texto, mimetype='text/plain')
+
+
+@app.route('/sitemap.xml')
+def sitemap_xml():
+    urls = ['/', '/privacy', '/terms', '/desarrollador', '/delete-account']
+    cuerpo = ''.join(f'<url><loc>https://geomb.duckdns.org{u}</loc></url>' for u in urls)
+    xml = ('<?xml version="1.0" encoding="UTF-8"?>'
+           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + cuerpo + '</urlset>')
+    return Response(xml, mimetype='application/xml')
+
+
+@app.after_request
+def cabeceras_seguridad(resp):
+    # HSTS solo tiene efecto sobre HTTPS (nginx termina el TLS). Sin CSP por ahora: Google Maps
+    # carga scripts, estilos e imágenes de muchos dominios y una CSP mal hecha rompería el mapa.
+    resp.headers.setdefault('Strict-Transport-Security', 'max-age=31536000')
+    resp.headers.setdefault('X-Content-Type-Options', 'nosniff')
+    resp.headers.setdefault('X-Frame-Options', 'SAMEORIGIN')
+    resp.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
+    resp.headers.setdefault('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)')
+    return resp
+
+
 @app.route('/<path:path>')
 def static_files(path):
+    if not es_archivo_publico(path):
+        return Response('No encontrado', status=404, mimetype='text/plain')
     return send_from_directory(APP_DIR, path)
 
 
