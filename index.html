@@ -1085,6 +1085,14 @@ function buildSelects(){
   if ([...empresas,'Sin asignar'].includes(prevEmp)) empresaSel.value = prevEmp;
 }
 
+function hayFiltroActivo(){
+  return !!(selectedLine
+    || document.getElementById('destinoSelect').value
+    || document.getElementById('routeSelect').value
+    || document.getElementById('empresaSelect').value
+    || document.getElementById('searchBox').value.trim());
+}
+
 function filteredVehicles(){
   const destino = document.getElementById('destinoSelect').value;
   const routeId = document.getElementById('routeSelect').value;
@@ -1106,6 +1114,12 @@ function renderList(){
   const vehicles = filteredVehicles();
   document.getElementById('count').textContent = `${vehicles.length} unidades en servicio`;
 
+  // La lista solo aparece al buscar o filtrar: con las 839 unidades de golpe el panel era un
+  // scroll interminable. Sin filtro, las unidades se ven en el mapa.
+  if (!hayFiltroActivo()){
+    list.innerHTML = '<div class="empty">Busca un número económico o elige una línea o un filtro para ver la lista de unidades.</div>';
+    return;
+  }
   if (!vehicles.length){
     list.innerHTML = '<div class="empty">No hay unidades que coincidan con los filtros.</div>';
     return;
@@ -1152,7 +1166,11 @@ function focusVehicle(id){
 let timerBusqueda = 0;
 document.getElementById('searchBox').addEventListener('input', ()=>{
   clearTimeout(timerBusqueda);
-  timerBusqueda = setTimeout(()=>{drawVehicles();renderList();}, 200);
+  timerBusqueda = setTimeout(()=>{
+    drawVehicles(); renderList();
+    // En el teléfono la lista vive en la hoja de abajo: se abre para ver los resultados.
+    if (document.getElementById('searchBox').value.trim() && window.matchMedia('(max-width:768px)').matches) toggleHoja(true);
+  }, 200);
 });
 document.getElementById('destinoSelect').addEventListener('change', ()=>{drawVehicles();renderList();});
 document.getElementById('routeSelect').addEventListener('change', ()=>{drawVehicles();renderList();});
