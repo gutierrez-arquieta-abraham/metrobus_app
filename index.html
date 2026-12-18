@@ -145,26 +145,42 @@
   .afect-card .afect-parte + .afect-parte{border-top:1px solid var(--outline);margin-top:6px;padding-top:6px;}
   .afect-card .afect-linea .line-icon{height:18px;}
 
-  /* Fichas (InfoWindow de Google Maps) con los colores de superficie del tema. Nombres de clase de
-     Google inspeccionados en vivo (no documentados): .gm-style-iw-chr = encabezado con el botón de
-     cerrar, .gm-style-iw-tc = la colita del globo. */
-  .gm-style .gm-style-iw-c,.gm-style .gm-style-iw-d,.gm-style .gm-style-iw-chr{background:var(--surface) !important;}
-  .gm-style .gm-style-iw-c{border-radius:16px !important;box-shadow:var(--sombra-alta) !important;}
-  .gm-style .gm-style-iw-tc::after{background:var(--surface) !important;}
-  .gm-style .gm-style-iw-d{color:var(--on-surface);overflow:hidden !important;}
-  .gm-ui-hover-effect > span{background-color:var(--on-surface) !important;}
-  .popup-eco{font-family:'TipoMetro',Roboto,Arial,sans-serif;font-size:20px;letter-spacing:.03em;margin-bottom:6px;}
-  .popup-row{font-size:13px;color:var(--muted);margin-top:3px;}
-  /* Ficha de estación (CartaEstacion de la app): nombre, servicios que paran y correspondencias. */
-  .est-card{color:var(--on-surface);max-width:280px;}
-  .est-nombre{font-size:20px;line-height:1.2;margin:0 0 4px;}
-  .est-linea{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);margin-bottom:6px;}
-  .est-linea img{height:18px;}
-  .est-tit{font-size:12px;font-weight:600;color:var(--muted);margin:10px 0 6px;}
-  .est-chips{display:flex;flex-wrap:wrap;gap:6px;}
-  .est-chip{font-size:12px;font-weight:500;line-height:1;padding:7px 10px;border-radius:8px;color:#fff;white-space:nowrap;}
-  .est-chip.corr{background:transparent;color:var(--on-surface);border:1.5px solid;}
-  .est-rutas{font-size:12px;margin:6px 0 0;padding-left:16px;}
+  /* ---- Cartas de unidad y de estación (view_carta_unidad / view_carta_estacion de la app) ----
+     MaterialCardView abajo del mapa, con X para cerrar; en computadora junto al panel. */
+  #carta{position:fixed;left:412px;bottom:16px;width:380px;max-height:calc(100vh - 32px);overflow:auto;z-index:1150;
+    background:var(--surface);color:var(--on-surface);border-radius:16px;box-shadow:var(--sombra-alta);
+    padding:16px;display:none;}
+  #carta.visible{display:block;}
+  #carta .cerrar{position:absolute;top:6px;right:6px;width:40px;height:40px;border:0;border-radius:50%;background:transparent;
+    color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center;}
+  #carta .cerrar:hover{background:var(--surface-2);}
+  .c-fila{display:flex;align-items:center;gap:12px;padding-right:36px;}
+  .c-circ{width:48px;height:48px;border-radius:50%;background:#C8103E;flex:none;display:flex;align-items:center;justify-content:center;}
+  .c-circ svg{width:24px;height:24px;fill:#fff;}
+  .c-pic{width:48px;height:48px;flex:none;object-fit:contain;}
+  .c-txt{flex:1;min-width:0;}
+  .c-titulo{font-size:18px;font-weight:700;line-height:1.25;}
+  .c-sub{font-size:14px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .c-badge{flex:none;background:#2E7D32;color:#fff;font-size:12px;border-radius:12px;padding:4px 10px;}
+  .c-ficha{font-size:14px;margin-top:10px;}
+  .c-gris{font-size:13px;color:var(--muted);margin-top:4px;}
+  .c-act{font-size:12px;color:var(--muted);margin-top:6px;}
+  .c-afect{font-size:13px;font-weight:700;color:#C8103E;margin-top:4px;white-space:pre-line;}
+  .c-img{display:block;width:100%;max-height:220px;object-fit:contain;margin-top:12px;}
+  .c-cred{font-size:11px;font-style:italic;color:var(--muted);margin-top:4px;}
+  .c-acciones{display:flex;gap:8px;margin-top:12px;}
+  .c-btn{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;height:40px;border-radius:20px;border:0;
+    font:500 14px Roboto,Arial,sans-serif;cursor:pointer;}
+  .c-btn svg{width:18px;height:18px;fill:currentColor;}
+  .c-btn.tonal{background:var(--primary-container);color:var(--on-surface);}
+  .c-btn.lleno{background:var(--primary);color:#fff;}
+  .c-btn.lleno.activo{background:#2E7D32;}
+  .c-tit{font-size:13px;font-weight:700;margin:12px 0 6px;}
+  .c-chips{display:flex;flex-wrap:wrap;gap:6px;}
+  .c-chip{display:inline-flex;align-items:center;gap:6px;min-height:26px;font-size:12px;line-height:1;padding:4px 10px;border-radius:8px;color:#fff;white-space:nowrap;}
+  .c-chip img{height:18px;}
+  .c-chip.corr{background:transparent;color:var(--on-surface);border:1.5px solid;}
+  .c-rutas{font-size:12px;color:var(--muted);margin-top:6px;white-space:pre-line;}
 
   /* Teléfono: la lista pasa a ser una HOJA INFERIOR (como la carta de la app) que se arrastra/toca para
      abrir; la búsqueda ocupa el ancho y los controles bajan un poco. */
@@ -175,6 +191,7 @@
     #sidebar{top:auto;left:0;right:0;bottom:0;width:auto;height:min(78vh,640px);border-radius:28px 28px 0 0;
       transform:translateY(calc(100% - 132px));margin-top:0 !important;}
     #sidebar.open{transform:none;z-index:1250;}
+    #carta{left:0;right:0;bottom:0;width:auto;max-height:72vh;border-radius:28px 28px 0 0;z-index:1300;padding:20px 16px 16px;}
     .sheet-handle{display:block;width:100%;padding:10px 0 2px;border:0;background:transparent;cursor:pointer;}
     .sheet-handle::before{content:"";display:block;width:32px;height:4px;border-radius:2px;background:var(--outline);margin:0 auto;}
     .panel-head{padding-top:4px;cursor:pointer;}
@@ -211,6 +228,7 @@
   </div>
 </div>
 <div id="afectPanel"></div>
+<section id="carta" aria-live="polite"></section>
 
 <aside id="sidebar" aria-label="Unidades en servicio">
   <button class="sheet-handle" onclick="toggleHoja()" aria-label="Mostrar u ocultar la lista"></button>
@@ -280,7 +298,7 @@ const LINE_COLORS = {
 let routesData = [], stopsData = [], vehiclesData = [], empresaMap = {}, modeloMap = {};
 let mexibusLineas = [];   // Mexibús (101-104/111-113) + Mexicable (201-202), ver data/mexibus_mapa.json
 let metrobusLineas = [];  // Metrobús 1-7 CON pictograma real, ver data/metrobus_estaciones.json
-let map, stopsLayer, routesLayer, vehicleMarkers = {}, vehicleInfoWindow;
+let map, stopsLayer, routesLayer, vehicleMarkers = {};
 let mexibusRoutesLayer, mexibusStopsLayer, mexicableRoutesLayer, mexicableStopsLayer;
 // Debajo de este zoom, las ~300 estaciones de Metrobús (7 líneas que se cruzan todas por el
 // centro) se amontonan tanto en pantalla que el pictograma dibujado AL ÚLTIMO (la última línea
@@ -376,7 +394,8 @@ async function loadData(){
     if (modRes.ok) {
       Papa.parse(await modRes.text(), {header:true, skipEmptyLines:true}).data.forEach(row => {
         const eco = (row.economico || '').trim();
-        if (eco) modeloMap[eco] = {marca: row.marca || '', modelo: row.modelo || ''};
+        if (eco) modeloMap[eco] = {marca: row.marca || '', modelo: row.modelo || '',
+          url: /^https:\/\//.test(row.url || '') ? row.url.trim() : '', creditos: (row.creditos || '').trim()};
       });
     }
   } catch(e) { /* sin catálogo: puntos de color */ } };
@@ -494,8 +513,8 @@ function initMap(){
   // Una sola InfoWindow compartida (reusarla cierra la anterior al abrir otra -- mismo
   // comportamiento que los popups de Leaflet, que se cerraban solos al abrir uno nuevo). No se
   // puede crear a nivel de módulo: `google.maps` no existe hasta que el script de Maps carga.
-  vehicleInfoWindow = new google.maps.InfoWindow();
-  vehicleInfoWindow.addListener('closeclick', () => { infoAbiertaId = null; });
+  // Las fichas son la carta de abajo (#carta), como en la app; tocar el mapa vacío la cierra.
+  map.addListener('click', () => cerrarCarta());
   // zoom_changed se dispara muchas veces en un pellizco: las estaciones solo se ponen/quitan cuando
   // el zoom CRUZA el umbral de los pictogramas, no en cada paso.
   let lejosAnterior = null;
@@ -678,24 +697,91 @@ function claveEstacion(linea, nombre){
   return linea + '|' + normNombre(n);
 }
 function colorSeguro(c){ return /^#[0-9a-f]{6}$/i.test(c || '') ? c : '#757575'; }
+// Nombre de la línea como lo escribe la app (CartaEstacion/CartaUnidad): Metrobús "Línea N · nombre";
+// Mexibús/Mexicable su nombre + el par de terminales oficial (Planificador.TERMINALES_MXB).
+const NOMBRE_MB = {1:'Indios Verdes – El Caminero', 2:'Tepalcates – Tacubaya', 3:'Tenayuca – Pueblo Santa Cruz Atoyac',
+  4:'Buenavista – San Lázaro / Aeropuerto / Alameda Oriente', 5:'Río de los Remedios – Preparatoria 1',
+  6:'El Rosario – Villa de Aragón', 7:'Indios Verdes – Campo Marte'};
+const TERMINALES_MXB = {101:['Ojo de Agua','Ciudad Azteca'], 102:['La Quebrada','Las Américas'], 103:['Pantitlán','Chimalhuacán'],
+  104:['UMB Tecámac','La Raza'], 111:['AIFA','Ojo de Agua'], 112:['Las Américas','Río de los Remedios'],
+  113:['Acuitlapilco','CEDA Chicoloapan'], 201:['Santa Clara','La Cañada'], 202:['Indios Verdes','Hank González II']};
+function textoLinea(linea){
+  linea = Number(linea);
+  if (linea < 100) return `Línea ${linea}` + (NOMBRE_MB[linea] ? ' · ' + NOMBRE_MB[linea] : '');
+  const l = (mexibusLineas || []).find(x => x.numero === linea);
+  const t = TERMINALES_MXB[linea >= 121 && linea <= 124 ? linea - 20 : linea];
+  return (l ? l.nombre : '') + (t ? ' · ' + t[0] + ' – ' + t[1] : '');
+}
+
+const ICO_X = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>';
+const ICO_BUS = '<svg viewBox="0 0 24 24"><path d="M4 16c0 .88.39 1.67 1 2.22V20c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h8v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1.78c.61-.55 1-1.34 1-2.22V6c0-3.5-3.58-4-8-4s-8 .5-8 4v10zm3.5 1c-.83 0-1.5-.67-1.5-1.5S6.67 14 7.5 14s1.5.67 1.5 1.5S8.33 17 7.5 17zm9 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm1.5-6H6V6h12v5z"/></svg>';
+const ICO_MAPA = '<svg viewBox="0 0 24 24"><path d="m20.5 3-.16.03L15 5.1 9 3 3.36 4.9c-.21.07-.36.25-.36.48V20.5c0 .28.22.5.5.5l.16-.03L9 18.9l6 2.1 5.64-1.9c.21-.07.36-.25.36-.48V3.5c0-.28-.22-.5-.5-.5zM15 19l-6-2.11V5l6 2.11V19z"/></svg>';
+const ICO_SEGUIR = '<svg viewBox="0 0 24 24"><path d="M12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm8.94 3A8.994 8.994 0 0 0 13 3.06V1h-2v2.06A8.994 8.994 0 0 0 3.06 11H1v2h2.06A8.994 8.994 0 0 0 11 20.94V23h2v-2.06A8.994 8.994 0 0 0 20.94 13H23v-2h-2.06zM12 19c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/></svg>';
+const ICO_LLEGAR = '<svg viewBox="0 0 24 24"><path d="M21.71 11.29l-9-9a.996.996 0 0 0-1.41 0l-9 9a.996.996 0 0 0 0 1.41l9 9c.39.39 1.02.39 1.41 0l9-9a.996.996 0 0 0 0-1.41zM14 14.5V12h-4v3H8v-4c0-.55.45-1 1-1h5V7.5l3.5 3.5-3.5 3.5z"/></svg>';
+
+let cartaTipo = null, siguiendoId = null;
+function mostrarCarta(html, tipo){
+  const c = document.getElementById('carta');
+  c.innerHTML = `<button class="cerrar" onclick="cerrarCarta()" aria-label="Cerrar">${ICO_X}</button>` + html;
+  c.classList.add('visible');
+  cartaTipo = tipo;
+  if (window.matchMedia('(max-width:768px)').matches) toggleHoja(false);
+}
+function cerrarCarta(){
+  document.getElementById('carta').classList.remove('visible');
+  cartaTipo = null; infoAbiertaId = null; siguiendoId = null;
+}
+
+// Afectación activa de ESTA estación en ESTA línea (como Manifestaciones.afectacionEstacion): el
+// lugar del aviso nombra la estación.
+function afectacionDeEstacion(linea, nombre){
+  const n = normNombre(String(nombre).replace(/^(MXB|MXC)\s+/, ''));
+  const base = Number(linea) >= 121 && Number(linea) <= 124 ? Number(linea) - 20 : Number(linea);
+  for (const a of (afectLista || [])) {
+    if (Number(a.linea) !== base) continue;
+    for (const p of ((Array.isArray(a.partes) && a.partes.length) ? a.partes : [a])) {
+      if (n && normNombre(p.lugar).includes(n) && p.estado) {
+        const info = limpiarInfo(p.info);
+        return '⚠ ' + p.estado + (info && !normNombre(p.estado).includes(normNombre(info)) ? '\n' + info : '');
+      }
+    }
+  }
+  return '';
+}
+
 async function abrirEstacion(marker, linea, nombre, color, etiqueta){
   if (!serviciosEst) serviciosEst = (pServicios ? await pServicios : null) || {};
   const d = serviciosEst[claveEstacion(linea, nombre)] || {svc: [], rutas: [], corr: []};
   const letra = linea < 100 ? 'f-metro' : 'f-movimex';
-  const icono = linea < 100 ? `<img src="icons/lineas/linea_${linea}.png" alt="" onerror="this.remove()">` : '';
-  const chips = (arr, cls) => arr.map(x => cls
-    ? `<span class="est-chip ${cls}" style="border-color:${colorSeguro(x.c)}">${escapeHtml(x.t)}</span>`
-    : `<span class="est-chip" style="background:${colorSeguro(x.c)}">${escapeHtml(x.t)}</span>`).join('');
-  let html = `<div class="est-card">
-    <div class="est-nombre ${letra}">${escapeHtml(String(nombre).replace(/^(MXB|MXC)\s+/, ''))}</div>
-    <div class="est-linea">${icono}<span style="color:${colorSeguro(color)};font-weight:700">●</span> ${escapeHtml(etiqueta)}</div>`;
-  if (d.svc.length) html += `<div class="est-tit">Servicios que paran aquí</div><div class="est-chips">${chips(d.svc)}</div>`;
-  if (d.rutas.length) html += `<ul class="est-rutas">${d.rutas.map(r => `<li>${escapeHtml(r)}</li>`).join('')}</ul>`;
-  if (d.corr.length) html += `<div class="est-tit">Correspondencias</div><div class="est-chips">${chips(d.corr, 'corr')}</div>`;
-  html += '</div>';
-  infoAbiertaId = null;
-  vehicleInfoWindow.setContent(html);
-  vehicleInfoWindow.open(map, marker);
+  const ic = marker && marker.getIcon && marker.getIcon();
+  const pic = ic && ic.url
+    ? `<img class="c-pic" src="${escapeHtml(ic.url)}" alt="">`
+    : `<span class="c-pic" style="border-radius:50%;background:${colorSeguro(color)}"></span>`;
+  const chip = x => `<span class="c-chip" style="background:${colorSeguro(x.c)}">${escapeHtml(x.t)}</span>`;
+  const chipCorr = x => {
+    const m = /L(\d+)$/.exec(x.t), esMb = /^Metrobús/.test(x.t);
+    const logo = esMb && m ? `<img src="icons/lineas/linea_${m[1]}.png" alt="" onerror="this.remove()">` : '';
+    return `<span class="c-chip corr" style="border-color:${colorSeguro(x.c)}">${logo}${escapeHtml(x.t)}</span>`;
+  };
+  const af = afectacionDeEstacion(linea, nombre);
+  const pos = marker && marker.getPosition ? marker.getPosition() : null;
+  let html = `<div class="c-fila">${pic}<div class="c-txt">
+      <div class="c-titulo ${letra}">${escapeHtml(String(nombre).replace(/^(MXB|MXC)\s+/, ''))}</div>
+      <div class="c-sub" title="${escapeHtml(textoLinea(linea))}">${escapeHtml(textoLinea(linea))}</div>
+      ${af ? `<div class="c-afect">${escapeHtml(af)}</div>` : ''}
+    </div></div>`;
+  if (d.svc.length || d.rutas.length) {
+    html += `<div class="c-tit">Servicios</div>`;
+    if (d.svc.length) html += `<div class="c-chips">${d.svc.map(chip).join('')}</div>`;
+    if (d.rutas.length) html += `<div class="c-rutas">• ${d.rutas.map(escapeHtml).join('\n• ')}</div>`;
+  }
+  if (d.corr.length) html += `<div class="c-tit">Correspondencias y transbordos</div><div class="c-chips">${d.corr.map(chipCorr).join('')}</div>`;
+  if (pos) html += `<div class="c-acciones"><button class="c-btn tonal" onclick="comoLlegar(${pos.lat()},${pos.lng()})">${ICO_LLEGAR}Cómo llegar aquí</button></div>`;
+  infoAbiertaId = null; siguiendoId = null;
+  mostrarCarta(html, 'estacion');
+}
+function comoLlegar(lat, lon){
+  window.open(`https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}&travelmode=transit`, '_blank', 'noopener');
 }
 
 function toggleSistema(sistema){
@@ -722,7 +808,9 @@ async function refreshAfectaciones(){
   } catch(e) { /* panel se deja como estaba; no bloquea el resto del mapa */ }
 }
 
+let afectLista = [];
 function renderAfectaciones(lista){
+  afectLista = lista;
   const btn = document.getElementById('afectBtn');
   const panel = document.getElementById('afectPanel');
   btn.classList.toggle('alerta', lista.length > 0);
@@ -949,13 +1037,95 @@ function limitesVista(){
 }
 function dentro(lim, p){ return !lim || (p.lat <= lim.n && p.lat >= lim.s && p.lng <= lim.e && p.lng >= lim.w); }
 
-function contenidoFicha(v){
-  return `
-    <div class="popup-eco">Eco. ${escapeHtml(v.label)}</div>
-    <div class="popup-row">Línea ${escapeHtml(v.line || '—')} · Ruta ${escapeHtml(v.route_id)}</div>
-    <div class="popup-row">${escapeHtml(v.origen || '—')} → ${escapeHtml(v.destino || '—')}</div>
-    <div class="popup-row">Empresa: ${escapeHtml(v.empresa)}</div>
-    <div class="popup-row">Placa: ${escapeHtml(v.plate || '—')}</div>`;
+// Carta de unidad (CartaUnidad.bind de la app): mismos textos y orden.
+function htmlCartaUnidad(v){
+  const eco = String(v.label), f = modeloSerie3(eco) || modeloMap[eco] || {};
+  const mm = [f.marca, f.modelo].filter(Boolean).join(' ');
+  const linea = v.line ? textoLinea(v.line) : 'Sin línea asignada';
+  const ruta = v.destino ? (v.emergente ? `Circuito emergente · Destino: ${v.destino}` : `Destino: ${v.destino}`) : 'En ruta';
+  const viaje = v.origen && v.destino ? `Recorrido: ${v.origen} → ${v.destino}` : '';
+  const sig = siguiendoId === String(v.id || v.label);
+  return `<div class="c-fila"><span class="c-circ">${ICO_BUS}</span><div class="c-txt">
+      <div class="c-titulo">Unidad ${escapeHtml(eco)}</div>
+      <div class="c-sub" title="${escapeHtml(linea)}">${escapeHtml(linea)}</div>
+    </div><span class="c-badge">En ruta</span></div>
+    <div class="c-ficha">${escapeHtml(v.empresa || 'Sin asignar')}${mm ? ' · ' + escapeHtml(mm) : ''}</div>
+    <div class="c-gris">${escapeHtml(ruta)}</div>
+    ${viaje ? `<div class="c-gris" style="margin-top:2px">${escapeHtml(viaje)}</div>` : ''}
+    <div class="c-act">${v.plate ? 'Placa: ' + escapeHtml(v.plate) : 'En ruta'}</div>
+    <img class="c-img" id="cartaImg" alt="Foto de la unidad" hidden>
+    <div class="c-cred" id="cartaCred" hidden></div>
+    <div class="c-acciones">
+      <button class="c-btn tonal" onclick="verEnMapa('${escapeHtml(String(v.id || v.label))}')">${ICO_MAPA}Ver en mapa</button>
+      <button class="c-btn lleno${sig ? ' activo' : ''}" id="btnSeguir" onclick="alternarSeguir('${escapeHtml(String(v.id || v.label))}')">${ICO_SEGUIR}${sig ? 'Siguiendo' : 'Seguir'}</button>
+    </div>`;
+}
+function abrirUnidad(id){
+  const m = vehicleMarkers[id];
+  if (!m) return;
+  if (siguiendoId && siguiendoId !== id) siguiendoId = null;
+  infoAbiertaId = id;
+  mostrarCarta(htmlCartaUnidad(m.__v), 'unidad');
+  imagenCarta(m.__v);
+}
+// Ilustración frontal del modelo con el económico en negativo abajo (Frontales.conNumero); si el
+// catálogo trae foto, la foto la sustituye al cargar, con sus créditos.
+function imagenCarta(v){
+  const eco = String(v.label), img = document.getElementById('cartaImg'), cred = document.getElementById('cartaCred');
+  if (!img) return;
+  const k = claveUnidad(eco), base = k && imgFrente[k];
+  if (base) {
+    const w = base.naturalWidth, h = base.naturalHeight, fr = Math.round(h * 0.14);
+    const c = document.createElement('canvas'); c.width = w; c.height = h + fr;
+    const g = c.getContext('2d');
+    g.drawImage(base, 0, 0);
+    const alto = fr * 0.8;
+    g.font = `${Math.round(alto * 0.78)}px TipoMetro, Roboto, Arial`;
+    const tw = g.measureText(eco).width, pw = tw + alto * 0.7, x0 = (w - pw) / 2, y0 = h + fr * 0.08;
+    g.fillStyle = '#1C1B1B'; g.beginPath();
+    if (g.roundRect) g.roundRect(x0, y0, pw, alto, alto * 0.18); else g.rect(x0, y0, pw, alto);
+    g.fill();
+    g.lineWidth = Math.max(2, alto * 0.06); g.strokeStyle = '#fff'; g.stroke();   // se ve también en modo oscuro
+    g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(eco, w / 2, y0 + alto / 2 + alto * 0.04);
+    img.src = c.toDataURL(); img.hidden = false;
+  }
+  const f = modeloMap[eco];
+  if (f && f.url) {
+    const foto = new Image();
+    foto.referrerPolicy = 'no-referrer';
+    // Los créditos solo con la foto a la vista (si el enlace ya no sirve, se queda el frente).
+    foto.onload = () => {
+      if (infoAbiertaId !== String(v.id || v.label) || document.getElementById('cartaImg') !== img) return;
+      img.src = foto.src; img.style.maxHeight = '140px'; img.hidden = false;
+      cred.textContent = f.creditos ? `Créditos de la imagen: ${f.creditos}` : 'Imagen de referencia · derechos de su autor';
+      cred.hidden = false;
+    };
+    foto.src = f.url;
+  }
+}
+function verEnMapa(id){
+  const m = vehicleMarkers[id];
+  if (!m) return;
+  map.panTo(m.getPosition());
+  if (map.getZoom() < 16) map.setZoom(16);
+}
+function alternarSeguir(id){
+  siguiendoId = siguiendoId === id ? null : id;
+  if (siguiendoId) verEnMapa(id);
+  const b = document.getElementById('btnSeguir');
+  if (b) { b.classList.toggle('activo', !!siguiendoId); b.innerHTML = ICO_SEGUIR + (siguiendoId ? 'Siguiendo' : 'Seguir'); }
+}
+// La carta abierta sigue a su unidad: textos al día (sin rehacer la imagen) y, si está en
+// "Seguir", el mapa la acompaña.
+function actualizarCartaUnidad(id, v, pos){
+  if (cartaTipo !== 'unidad' || infoAbiertaId !== id) return;
+  const img = document.getElementById('cartaImg'), cred = document.getElementById('cartaCred');
+  const c = document.getElementById('carta');
+  c.innerHTML = `<button class="cerrar" onclick="cerrarCarta()" aria-label="Cerrar">${ICO_X}</button>` + htmlCartaUnidad(v);
+  if (img) document.getElementById('cartaImg').replaceWith(img);
+  if (cred) document.getElementById('cartaCred').replaceWith(cred);
+  if (siguiendoId === id && pos) map.panTo(pos);
 }
 function iconoDe(v){
   const color = LINE_COLORS[v.line] || '#bbb';
@@ -1002,11 +1172,7 @@ function drawVehicles(conAnim){
     if (!m) {
       m = new google.maps.Marker({position: pos, icon: ic, opacity: 0, optimized: true});
       m.__clave = clave;
-      m.addListener('click', () => {
-        infoAbiertaId = id;
-        vehicleInfoWindow.setContent(contenidoFicha(m.__v));
-        vehicleInfoWindow.open(map, m);
-      });
+      m.addListener('click', () => abrirUnidad(id));
       vehicleMarkers[id] = m;
       m.__v = v;
       if (dentro(lim, pos)) { m.setMap(map); animar(id, m, null, null, 'in'); }
@@ -1024,14 +1190,14 @@ function drawVehicles(conAnim){
     if (de.lat === pos.lat && de.lng === pos.lng) return;
     if (conAnim && visible && !document.hidden && map.getZoom() >= ZOOM_ANIM_MIN && distM(de, pos) < SALTO_MAX_M) animar(id, m, de, pos, x && x.fade);
     else { if (x) x.a = null; m.setPosition(pos); }
-    if (infoAbiertaId === id) vehicleInfoWindow.setContent(contenidoFicha(v));
+    if (infoAbiertaId === id) actualizarCartaUnidad(id, v, pos);
   });
   // Las que ya no están (dejaron de reportar o el filtro las quitó): se desvanecen.
   for (const id in vehicleMarkers) {
     if (vivos.has(id)) continue;
     const m = vehicleMarkers[id];
     delete vehicleMarkers[id];
-    if (infoAbiertaId === id) { vehicleInfoWindow.close(); infoAbiertaId = null; }
+    if (infoAbiertaId === id) cerrarCarta();
     if (m.getMap() && !document.hidden) animar(id + '#out', m, null, null, 'out');
     else m.setMap(null);
   }
@@ -1174,7 +1340,7 @@ function focusVehicle(id){
   if (window.matchMedia('(max-width:768px)').matches) toggleHoja(false);   // la hoja no tapa la unidad
   map.panTo(marker.getPosition());
   map.setZoom(15);
-  google.maps.event.trigger(marker, 'click');
+  abrirUnidad(id);
 }
 
 let timerBusqueda = 0;
