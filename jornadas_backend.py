@@ -11,8 +11,11 @@ Orden para resolver un route_id (gana el primero que lo sepa):
      26268–26271, 27371/27372) salen con letrero sin tocar el código.
   3. Lo APRENDIDO del propio tiempo real (Aprendiz) para los route_id que no vienen en ningún catálogo:
      los CIRCUITOS EMERGENTES que Metrobús arma cuando hay manifestaciones (L1 20895/20896/20909/20910
-     el 8-dic-2026). Esas unidades salen además con "emergente": true. Lo aprendido se BORRA al cambiar
-     de día (CDMX): el circuito de ayer no dice nada del de hoy, y se reaprende en 1–2 min.
+     el 8-dic-2026). Esas unidades salen además con "emergente": true. Las CUENTAS del aprendizaje se
+     reinician al cambiar de día (CDMX), pero la jornada ya aprendida (línea, origen, destino) se
+     GUARDA PARA SIEMPRE por route_id (MEMORIA): si ese circuito vuelve a salir otro día, la unidad
+     trae su letrero desde la primera lectura, sin esperar 1–2 min. Si Metrobús reusa el route_id para
+     otro circuito, lo aprendido ese día reemplaza a lo guardado en cuanto hay datos suficientes.
 
 Cómo aprende (mismo algoritmo que tenía la app): cada lectura se proyecta a la estación más cercana
 (<= RADIO_M) de cada línea L1–L7 (data/jornadas_estaciones.json). Por route_id se acumulan votos de
@@ -83,6 +86,7 @@ class Aprendiz:
         # lineas: {numero: [(nombre, lat, lon), ...]} en orden
         self.lineas = lineas
         self.estados = {}
+        self.memoria = {}     # ruta -> [linea, origen, destino, visto]: jornadas aprendidas, no caducan
         self._ultima = {}     # eco -> (ruta, linea, idx)
 
     # ---- lecturas ----
@@ -134,7 +138,19 @@ class Aprendiz:
 
     # ---- resultado ----
     def resultado(self, ruta, terminales=None):
-        """(linea, origen, destino) aprendida, o None si aún no hay datos suficientes."""
+        """(linea, origen, destino) aprendida, o None si aún no hay datos suficientes.
+
+        Lo aprendido con los datos de hoy gana y se guarda en la memoria; sin datos suficientes
+        hoy, se usa lo guardado de otro día para ese route_id."""
+        r = self._aprender(ruta, terminales)
+        if r is not None:
+            e = self.estados.get(ruta)
+            self.memoria[ruta] = [r[0], r[1], r[2], e.visto if e is not None else 0.0]
+            return r
+        m = self.memoria.get(ruta)
+        return (m[0], m[1], m[2]) if m else None
+
+    def _aprender(self, ruta, terminales=None):
         e = self.estados.get(ruta)
         if e is None:
             return None
@@ -239,14 +255,23 @@ class Aprendiz:
 
     # ---- persistencia ----
     def a_dict(self):
-        return {k: {'l': e.votos, 'v': {str(n): v for n, v in e.vistas.items()},
-                    's': e.sube, 'b': e.baja, 't': e.visto, 'd': e.dia}
-                for k, e in self.estados.items()}
+        return {'estados': {k: {'l': e.votos, 'v': {str(n): v for n, v in e.vistas.items()},
+                                's': e.sube, 'b': e.baja, 't': e.visto, 'd': e.dia}
+                            for k, e in self.estados.items()},
+                'memoria': self.memoria}
 
     def de_dict(self, d):
         self.estados = {}
+        d = d or {}
+        # Formato anterior: el dict entero eran los estados (sin memoria).
+        estados = d.get('estados', {}) if 'estados' in d or 'memoria' in d else d
         try:
-            for k, j in (d or {}).items():
+            self.memoria = {str(k): [int(m[0]), str(m[1]), str(m[2]), float(m[3]) if len(m) > 3 else 0.0]
+                            for k, m in (d.get('memoria') or {}).items()}
+        except Exception:
+            self.memoria = {}     # memoria corrupta: se vuelve a aprender
+        try:
+            for k, j in estados.items():
                 e = _Estado()
                 e.votos = (list(j.get('l', [])) + [0] * 8)[:8]
                 e.vistas = {int(n): list(v) for n, v in j.get('v', {}).items()}

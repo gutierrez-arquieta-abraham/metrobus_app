@@ -59,10 +59,41 @@ def test_pareja_da_el_sentido_contrario():
     assert a.resultado('902') == (1, 'E8', 'E1')
 
 
-def test_se_borra_al_cambiar_de_dia():
+def test_otro_dia_usa_la_jornada_guardada():
     a, t = _aprendiz_con_recorrido('900', range(1, 9))
+    assert a.resultado('900') == (1, 'E1', 'E8')
+    # Al día siguiente las cuentas se reinician, pero la jornada guardada sale desde la 1.ª lectura.
     a.observar('900', 'u1', EST[3][1], EST[3][2], t + 24 * 3600)
-    assert a.resultado('900') is None
+    assert a.resultado('900') == (1, 'E1', 'E8')
+
+
+def test_route_id_reusado_reemplaza_lo_guardado():
+    a, t = _aprendiz_con_recorrido('900', range(1, 9))
+    assert a.resultado('900') == (1, 'E1', 'E8')
+    # Otro día, el mismo route_id corre otro circuito (E6 -> E2): gana lo de hoy y se guarda.
+    t2 = t + 24 * 3600
+    for _ in range(2):
+        for i in range(6, 1, -1):
+            a.observar('900', 'u9', EST[i][1], EST[i][2], t2)
+            t2 += 30
+    assert a.resultado('900') == (1, 'E6', 'E2')
+    assert a.memoria['900'][:3] == [1, 'E6', 'E2']
+
+
+def test_memoria_no_se_purga():
+    a, t = _aprendiz_con_recorrido('900', range(1, 9))
+    a.resultado('900')
+    a.purgar(t + 400 * 24 * 3600)          # más de un año sin verlo
+    assert '900' not in a.estados
+    assert a.resultado('900') == (1, 'E1', 'E8')
+
+
+def test_lee_formato_anterior_de_jornadas_rt():
+    a, _ = _aprendiz_con_recorrido('900', range(1, 9))
+    viejo = a.a_dict()['estados']            # antes el archivo eran solo los estados
+    b = jb.Aprendiz(LINEAS)
+    b.de_dict(json.loads(json.dumps(viejo)))
+    assert b.resultado('900') == (1, 'E1', 'E8')
 
 
 def test_persistencia_ida_y_vuelta():
@@ -70,6 +101,15 @@ def test_persistencia_ida_y_vuelta():
     b = jb.Aprendiz(LINEAS)
     b.de_dict(json.loads(json.dumps(a.a_dict())))
     assert b.resultado('900') == (1, 'E1', 'E8')
+
+
+def test_persistencia_de_la_memoria():
+    a, t = _aprendiz_con_recorrido('900', range(1, 9))
+    a.resultado('900')
+    a.purgar(t + 2 * 24 * 3600)
+    b = jb.Aprendiz(LINEAS)
+    b.de_dict(json.loads(json.dumps(a.a_dict())))
+    assert b.estados == {} and b.resultado('900') == (1, 'E1', 'E8')
 
 
 def _datos(tmp_path):

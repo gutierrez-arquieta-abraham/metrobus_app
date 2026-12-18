@@ -23,7 +23,9 @@ nginx (Certbot/Let's Encrypt) termina el TLS y hace proxy a gunicorn. `firebase.
 genera el server, como mucho cada 6 h, con la liga del correo de Sonda, `partnerValidation` o `MB_STATIC_URL`; **ignorado en git**,
 semilla versionada en `data/jornadas_inicial.json`) →
 3. **aprendido del tiempo real** para route_id que no vienen en ningún catálogo = **circuitos emergentes** por manifestaciones
-(salen con `"emergente": true`; se borra al cambiar de día CDMX; reaprende en 1–2 min). Estado en `data/jornadas_rt.json`
+(salen con `"emergente": true`; las cuentas se reinician al cambiar de día CDMX, pero la jornada aprendida se **guarda
+para siempre** por route_id en `memoria` y sale desde la primera lectura cuando ese circuito vuelve; si el route_id se reusa
+para otro circuito, lo aprendido ese día la reemplaza en 1–2 min). Estado en `data/jornadas_rt.json`
 (ignorado en git). Datos: `data/jornadas_estaciones.json` (estaciones L1–L7 de la app) y `data/patios.json` (unidades guardadas
 no enseñan); regenerarlos si cambian en la app. Tests: `test_jornadas_backend.py`.
 
