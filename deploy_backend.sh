@@ -60,6 +60,13 @@ scp -i "$KEY" account_deletion.py index.html "$HOST:${WEBDIR}/"
 # data/jornadas.json lo genera el server con cada GTFS estático (no se sube); jornadas_inicial.json es la semilla.
 scp -i "$KEY" jornadas_backend.py admin_bloqueos.py "$HOST:${WEBDIR}/"
 scp -i "$KEY" data/jornadas_estaciones.json data/patios.json data/jornadas_inicial.json data/metrobus_trazos.json data/servicios_estaciones.json "$HOST:${WEBDIR}/data/"
+# Mapa web: trazos/estaciones de Mexibús-Mexicable y estaciones de Metrobús (los generan tools/sync_*.py
+# desde la app) + pictogramas de estación y de línea. Antes no se subían y el server se quedaba con
+# los trazos viejos de Mexibús (sin un carril por sentido ni los exprés).
+scp -i "$KEY" data/mexibus_mapa.json data/metrobus_estaciones.json "$HOST:${WEBDIR}/data/"
+ssh -i "$KEY" "$HOST" "mkdir -p ${WEBDIR}/icons/estaciones ${WEBDIR}/icons/lineas"
+scp -q -i "$KEY" icons/estaciones/* "$HOST:${WEBDIR}/icons/estaciones/"
+scp -q -i "$KEY" icons/lineas/* "$HOST:${WEBDIR}/icons/lineas/"
 scp -i "$KEY" templates/*.html "$HOST:${WEBDIR}/templates/"
 scp -i "$KEY" icons/dev/*.svg "$HOST:${WEBDIR}/icons/dev/"
 ssh -i "$KEY" "$HOST" "mkdir -p ${WEBDIR}/fonts"
