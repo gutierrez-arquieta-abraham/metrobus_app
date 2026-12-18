@@ -26,17 +26,17 @@
     --surface:#FFFBFB; --surface-2:#F3EDEE; --on-surface:#1C1B1B; --muted:#6F6768; --outline:#D8CDCE;
     --scrim:rgba(0,0,0,.32); --sombra:0 2px 6px rgba(0,0,0,.18),0 1px 2px rgba(0,0,0,.12);
     --sombra-alta:0 6px 18px rgba(0,0,0,.22),0 2px 6px rgba(0,0,0,.14);
-    --exito:#116633; color-scheme:light;
+    --exito:#116633; --alerta:#B00E37; color-scheme:light;
   }
   @media (prefers-color-scheme:dark){
     :root:not([data-theme="light"]){
-      --surface:#1C1B1B; --surface-2:#2A2727; --on-surface:#EDE0E1; --muted:#B5A9AA; --outline:#4A4344;
+      --surface:#1C1B1B; --surface-2:#2A2727; --on-surface:#EDE0E1; --muted:#C4B9BA; --outline:#4A4344; --alerta:#FF8FA3;
       --primary-container:#5C0B20; --sombra:0 2px 6px rgba(0,0,0,.55); --sombra-alta:0 6px 18px rgba(0,0,0,.6);
       color-scheme:dark;
     }
   }
   :root[data-theme="dark"]{
-    --surface:#1C1B1B; --surface-2:#2A2727; --on-surface:#EDE0E1; --muted:#B5A9AA; --outline:#4A4344;
+    --surface:#1C1B1B; --surface-2:#2A2727; --on-surface:#EDE0E1; --muted:#C4B9BA; --outline:#4A4344; --alerta:#FF8FA3;
     --primary-container:#5C0B20; --sombra:0 2px 6px rgba(0,0,0,.55); --sombra-alta:0 6px 18px rgba(0,0,0,.6);
     color-scheme:dark;
   }
@@ -147,7 +147,7 @@
 
   /* ---- Cartas de unidad y de estación (view_carta_unidad / view_carta_estacion de la app) ----
      MaterialCardView abajo del mapa, con X para cerrar; en computadora junto al panel. */
-  #carta{position:fixed;left:412px;bottom:16px;width:380px;max-height:calc(100vh - 32px);overflow:auto;z-index:1150;
+  #carta{position:fixed;left:412px;bottom:16px;width:380px;max-height:calc(100vh - 32px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;z-index:1150;
     background:var(--surface);color:var(--on-surface);border-radius:16px;box-shadow:var(--sombra-alta);
     padding:16px;display:none;}
   #carta.visible{display:block;}
@@ -165,7 +165,7 @@
   .c-ficha{font-size:14px;margin-top:10px;}
   .c-gris{font-size:13px;color:var(--muted);margin-top:4px;}
   .c-act{font-size:12px;color:var(--muted);margin-top:6px;}
-  .c-afect{font-size:13px;font-weight:700;color:#C8103E;margin-top:4px;white-space:pre-line;}
+  .c-afect{font-size:13px;font-weight:700;color:var(--alerta);margin-top:4px;white-space:pre-line;}
   .c-img{display:block;width:100%;max-height:220px;object-fit:contain;margin-top:12px;}
   .c-cred{font-size:11px;font-style:italic;color:var(--muted);margin-top:4px;}
   .c-acciones{display:flex;gap:8px;margin-top:12px;}
@@ -181,8 +181,8 @@
   .c-chip img{height:18px;}
   .c-chip.corr{background:transparent;color:var(--on-surface);border:1.5px solid;}
   .c-rutas{font-size:12px;color:var(--muted);margin-top:6px;white-space:pre-line;}
-  .c-sig{font-size:13px;color:var(--muted);cursor:pointer;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;}
-  .c-sig.abierto{display:block;-webkit-line-clamp:unset;}
+  .c-sig{font-size:13px;line-height:1.45;color:var(--muted);}
+  #carta::-webkit-scrollbar{width:6px;} #carta::-webkit-scrollbar-thumb{background:var(--outline);border-radius:3px;}
 
   /* Teléfono: la lista pasa a ser una HOJA INFERIOR (como la carta de la app) que se arrastra/toca para
      abrir; la búsqueda ocupa el ancho y los controles bajan un poco. */
@@ -749,6 +749,16 @@ function claveEstacion(linea, nombre){
   return linea + '|' + normNombre(n);
 }
 function colorSeguro(c){ return /^#[0-9a-f]{6}$/i.test(c || '') ? c : '#757575'; }
+// Blanco o casi negro, el que más contraste dé sobre el fondo (luminancia WCAG); igual que la app
+// (CartaEstacion.textoSobre). Con blanco fijo, los fondos claros quedaban ilegibles.
+function luminancia(hex){
+  const n = parseInt(hex.slice(1), 16), c = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  return 0.2126 * c(n >> 16 & 255) + 0.7152 * c(n >> 8 & 255) + 0.0722 * c(n & 255);
+}
+function textoSobre(hex){
+  const l = luminancia(hex);
+  return 1.05 / (l + .05) >= (l + .05) / (luminancia('#1C1B1B') + .05) ? '#fff' : '#1C1B1B';
+}
 // Nombre de la línea como lo escribe la app (CartaEstacion/CartaUnidad): Metrobús "Línea N · nombre";
 // Mexibús/Mexicable su nombre + el par de terminales oficial (Planificador.TERMINALES_MXB).
 const NOMBRE_MB = {1:'Indios Verdes – El Caminero', 2:'Tepalcates – Tacubaya', 3:'Tenayuca – Pueblo Santa Cruz Atoyac',
@@ -809,7 +819,7 @@ async function abrirEstacion(marker, linea, nombre, color, etiqueta){
   const pic = ic && ic.url
     ? `<img class="c-pic" src="${escapeHtml(ic.url)}" alt="">`
     : `<span class="c-pic" style="border-radius:50%;background:${colorSeguro(color)}"></span>`;
-  const chip = x => `<span class="c-chip" style="background:${colorSeguro(x.c)}">${escapeHtml(x.t)}</span>`;
+  const chip = x => `<span class="c-chip" style="background:${colorSeguro(x.c)};color:${textoSobre(colorSeguro(x.c))}">${escapeHtml(x.t)}</span>`;
   const chipCorr = x => {
     const m = /L(\d+)$/.exec(x.t), esMb = /^Metrobús/.test(x.t);
     const logo = esMb && m ? `<img src="icons/lineas/linea_${m[1]}.png" alt="" onerror="this.remove()">` : '';
@@ -834,8 +844,7 @@ async function abrirEstacion(marker, linea, nombre, color, etiqueta){
     const k = normNombre(String(nombre).replace(/^(MXB|MXC)\s+/, ''));
     const sig = (significados.porLinea || {})[linea + '|' + k] || (significados.porNombre || {})[k];
     if (sig) html += `<div class="c-tit">Significado</div>
-      <div class="c-sig" role="button" tabindex="0" title="Toca para ver completo"
-        onclick="this.classList.toggle('abierto')" onkeydown="if(event.key==='Enter')this.classList.toggle('abierto')">${escapeHtml(sig)}</div>`;
+      <div class="c-sig">${escapeHtml(sig)}</div>`;
   }
   if (pos) html += `<div class="c-acciones"><button class="c-btn tonal" onclick="comoLlegar(${pos.lat()},${pos.lng()})">${ICO_LLEGAR}Cómo llegar aquí</button></div>`;
   infoAbiertaId = null; siguiendoId = null;
