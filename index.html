@@ -616,7 +616,14 @@ function drawMexibus(){
       if (l.ruta && l.ruta.length > 1) punteado(l.ruta, 2);
       if (l.ruta_vuelta && l.ruta_vuelta.length > 1) punteado(l.ruta_vuelta, 2);
       (l.retornos || []).forEach(r => r.ruta && r.ruta.length > 1 && punteado(r.ruta, 2.5));
-      return;   // sus estaciones son las del ordinario
+      // Sus estaciones son las del ordinario, salvo las exclusivas del exprés (p. ej. ERO, el andén
+      // exprés de Lechería en L2): esas no tienen pictograma del ordinario cerca y se dibujan aquí.
+      const base = mexibusLineas.find(o => o.numero === l.numero - 20);
+      (l.estaciones || []).forEach(e => {
+        const cerca = base && (base.estaciones || []).some(o => distanciaM(o.lat, o.lon, e.lat, e.lon) <= 40);
+        if (!cerca) marcadorEstacion(e, l, capaEst, false);
+      });
+      return;
     }
     const tramos = [l.ruta, l.ruta_vuelta, ...(l.retornos || []).map(r => r.ruta)].filter(t => t && t.length > 1);
     tramos.forEach(path => {
@@ -631,22 +638,29 @@ function drawMexibus(){
       }
       capaRutas.push(new google.maps.Polyline(opciones));
     });
-    (l.estaciones || []).forEach(e => {
-      // Pictograma real de GeoMB cuando existe (icons/estaciones/, ver tools/sync_iconos_geomb.py);
-      // si no (p. ej. estación nueva aún no sincronizada), cae al círculo de color de siempre.
-      const icon = e.icono
-        ? {url:`icons/estaciones/${e.icono}.png`, scaledSize:new google.maps.Size(22,22)}
-        : {path:google.maps.SymbolPath.CIRCLE, scale:4, fillColor:l.color, fillOpacity:0.9,
-           strokeColor:l.color, strokeWeight:1.5};
-      const m = new google.maps.Marker({
-        position:{lat:e.lat, lng:e.lon}, title:`${e.nombre} (${l.nombre})`, icon,
-      });
-      m.addListener('click', () => abrirEstacion(m, l.numero, e.nombre, l.color,
-        `${esMexicable ? 'Mexicable' : 'Mexibús'} · ${l.nombre}`));
-      capaEst.push(m);
-    });
+    (l.estaciones || []).forEach(e => marcadorEstacion(e, l, capaEst, esMexicable));
   });
   actualizarVisibilidadEstaciones();   // recién creadas: arrancan sin .setMap(), según el zoom actual
+}
+
+function distanciaM(lat1, lon1, lat2, lon2){
+  const dy = (lat2 - lat1) * 111320, dx = (lon2 - lon1) * 111320 * Math.cos(lat1 * Math.PI / 180);
+  return Math.hypot(dx, dy);
+}
+
+function marcadorEstacion(e, l, capaEst, esMexicable){
+  // Pictograma real de GeoMB cuando existe (icons/estaciones/, ver tools/sync_iconos_geomb.py);
+  // si no (p. ej. estación nueva aún no sincronizada), cae al círculo de color de siempre.
+  const icon = e.icono
+    ? {url:`icons/estaciones/${e.icono}.png`, scaledSize:new google.maps.Size(22,22)}
+    : {path:google.maps.SymbolPath.CIRCLE, scale:4, fillColor:l.color, fillOpacity:0.9,
+       strokeColor:l.color, strokeWeight:1.5};
+  const m = new google.maps.Marker({
+    position:{lat:e.lat, lng:e.lon}, title:`${e.nombre} (${l.nombre})`, icon,
+  });
+  m.addListener('click', () => abrirEstacion(m, l.numero, e.nombre, l.color,
+    `${esMexicable ? 'Mexicable' : 'Mexibús'} · ${l.nombre}`));
+  capaEst.push(m);
 }
 
 // ---- Ficha de estación: los mismos datos que la carta de estación de la app ----
