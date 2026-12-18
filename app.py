@@ -848,7 +848,7 @@ _PUBLICOS_PREFIJOS = ('icons/', 'fonts/')
 _PUBLICOS_DATA = {
     'data/routes.json', 'data/stops.json', 'data/mexibus_mapa.json',
     'data/metrobus_estaciones.json', 'data/metrobus_trazos.json',
-    'data/servicios_estaciones.json', 'data/empresas.csv',
+    'data/servicios_estaciones.json', 'data/significados_estaciones.json', 'data/empresas.csv',
 }
 
 

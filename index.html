@@ -181,6 +181,8 @@
   .c-chip img{height:18px;}
   .c-chip.corr{background:transparent;color:var(--on-surface);border:1.5px solid;}
   .c-rutas{font-size:12px;color:var(--muted);margin-top:6px;white-space:pre-line;}
+  .c-sig{font-size:13px;color:var(--muted);cursor:pointer;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;}
+  .c-sig.abierto{display:block;-webkit-line-clamp:unset;}
 
   /* Teléfono: la lista pasa a ser una HOJA INFERIOR (como la carta de la app) que se arrastra/toca para
      abrir; la búsqueda ocupa el ancho y los controles bajan un poco. */
@@ -369,6 +371,7 @@ async function loadData(){
   if (!metrobusLineas.length) stopsData = (await jsonOpc('data/stops.json')) || [];
   drawStops();
   pServicios = jsonOpc('data/servicios_estaciones.json');   // para la ficha de estación (al tocarla)
+  pSignificados = jsonOpc('data/significados_estaciones.json');   // significado oficial (Metrobús L1-L7)
   const pCentro = centrarEnCercana();   // la ubicación se pide mientras bajan los catálogos
   await siguienteCuadro();
 
@@ -734,7 +737,7 @@ function marcadorEstacion(e, l, capaEst, esMexicable){
 // ---- Ficha de estación: los mismos datos que la carta de estación de la app ----
 // data/servicios_estaciones.json lo genera la lógica de la app (ServiciosEstacion + correspondencias de
 // Locuciones.basesCorresp), por "<línea>|<nombre normalizado>".
-let pServicios = null, serviciosEst = null;
+let pServicios = null, serviciosEst = null, pSignificados = null, significados = null;
 function normNombre(s){
   return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -825,6 +828,15 @@ async function abrirEstacion(marker, linea, nombre, color, etiqueta){
     if (d.rutas.length) html += `<div class="c-rutas">• ${d.rutas.map(escapeHtml).join('\n• ')}</div>`;
   }
   if (d.corr.length) html += `<div class="c-tit">Correspondencias y transbordos</div><div class="c-chips">${d.corr.map(chipCorr).join('')}</div>`;
+  // Significado oficial del nombre y del pictograma (mapas de línea de Metrobús, como la app).
+  if (linea >= 1 && linea <= 7) {
+    if (!significados) significados = (pSignificados ? await pSignificados : null) || {};
+    const k = normNombre(String(nombre).replace(/^(MXB|MXC)\s+/, ''));
+    const sig = (significados.porLinea || {})[linea + '|' + k] || (significados.porNombre || {})[k];
+    if (sig) html += `<div class="c-tit">Significado</div>
+      <div class="c-sig" role="button" tabindex="0" title="Toca para ver completo"
+        onclick="this.classList.toggle('abierto')" onkeydown="if(event.key==='Enter')this.classList.toggle('abierto')">${escapeHtml(sig)}</div>`;
+  }
   if (pos) html += `<div class="c-acciones"><button class="c-btn tonal" onclick="comoLlegar(${pos.lat()},${pos.lng()})">${ICO_LLEGAR}Cómo llegar aquí</button></div>`;
   infoAbiertaId = null; siguiendoId = null;
   mostrarCarta(html, 'estacion');

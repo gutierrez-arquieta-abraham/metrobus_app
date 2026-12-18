@@ -59,7 +59,7 @@ scp -i "$KEY" account_deletion.py index.html "$HOST:${WEBDIR}/"
 # Jornadas por route_id (letrero de TODAS las unidades, ver jornadas_backend.py): el módulo + sus datos.
 # data/jornadas.json lo genera el server con cada GTFS estático (no se sube); jornadas_inicial.json es la semilla.
 scp -i "$KEY" jornadas_backend.py admin_bloqueos.py "$HOST:${WEBDIR}/"
-scp -i "$KEY" data/jornadas_estaciones.json data/patios.json data/jornadas_inicial.json data/metrobus_trazos.json data/servicios_estaciones.json "$HOST:${WEBDIR}/data/"
+scp -i "$KEY" data/jornadas_estaciones.json data/patios.json data/jornadas_inicial.json data/metrobus_trazos.json data/servicios_estaciones.json data/significados_estaciones.json "$HOST:${WEBDIR}/data/"
 # Mapa web: trazos/estaciones de Mexibús-Mexicable y estaciones de Metrobús (los generan tools/sync_*.py
 # desde la app) + pictogramas de estación y de línea. Antes no se subían y el server se quedaba con
 # los trazos viejos de Mexibús (sin un carril por sentido ni los exprés).
