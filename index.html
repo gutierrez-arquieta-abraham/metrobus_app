@@ -422,6 +422,53 @@ function siguienteCuadro(){ return new Promise(ok => requestAnimationFrame(() =>
 // Como aplicarCentro() de la app: recuadro de ±500 m alrededor de la estación más cercana. Solo si
 // el navegador da la ubicación en pocos segundos; si no (sin permiso, sin GPS), se queda la vista
 // general de la ciudad.
+// ---- Centrar en la parte del mapa que SÍ se ve ----
+// En computadora el panel, la carta y el panel de afectaciones tapan parte del mapa; en el teléfono,
+// la carta o la hoja de abajo. Se calcula el hueco libre según lo que esté abierto y ahí se centra.
+function areaLibre(){
+  const W = window.innerWidth, H = window.innerHeight, tel = window.matchMedia('(max-width:768px)').matches;
+  let L = 0, T = 0, R = W, B = H;
+  const visible = el => el && getComputedStyle(el).display !== 'none' && getComputedStyle(el).visibility !== 'hidden';
+  ['topBar', 'sidebar', 'carta', 'afectPanel', 'ctrls'].forEach(idEl => {
+    const el = document.getElementById(idEl);
+    if (!visible(el)) return;
+    if (idEl === 'carta' && !el.classList.contains('visible')) return;
+    let r = el.getBoundingClientRect();
+    if (idEl === 'sidebar' && tel) {       // hoja de abajo: se toma su posición final (va animada)
+      if (el.classList.contains('open')) return;
+      r = {left: 0, right: W, top: H - 132, bottom: H, width: W, height: 132};
+    }
+    if (r.width <= 0 || r.height <= 0) return;
+    if (r.width >= W * 0.6) {                          // de lado a lado: arriba o abajo
+      if (r.top > H * 0.3) B = Math.min(B, r.top); else T = Math.max(T, r.bottom);
+    } else if (r.left < W / 2 && r.right < W * 0.7) L = Math.max(L, r.right);   // pegado a la izquierda
+    else R = Math.min(R, r.left);                                               // pegado a la derecha
+  });
+  // Un hueco demasiado chico (ventana angosta con todo abierto): se usa la ventana completa.
+  if (R - L < 120 || B - T < 120) return {L: 0, T: 0, R: W, B: H};
+  return {L, T, R, B};
+}
+function centrarVisible(pos, zoom){
+  const ll = pos instanceof google.maps.LatLng ? pos : new google.maps.LatLng(pos.lat, pos.lng);
+  if (zoom != null && map.getZoom() !== zoom) map.setZoom(zoom);
+  const proy = map.getProjection();
+  if (!proy) { map.panTo(ll); return; }
+  const a = areaLibre(), W = window.innerWidth, H = window.innerHeight;
+  const esc = Math.pow(2, map.getZoom()), p = proy.fromLatLngToPoint(ll);
+  // El centro del mapa se corre lo necesario para que el punto quede en medio del hueco libre.
+  const c = new google.maps.Point(p.x + (W / 2 - (a.L + a.R) / 2) / esc, p.y + (H / 2 - (a.T + a.B) / 2) / esc);
+  map.panTo(proy.fromPointToLatLng(c));
+}
+// ¿El punto quedó tapado por algún panel? (para mover el mapa solo si hace falta)
+function puntoTapado(pos){
+  const proy = map.getProjection(), b = map.getBounds();
+  if (!proy || !b) return false;
+  const esc = Math.pow(2, map.getZoom()), p = proy.fromLatLngToPoint(pos instanceof google.maps.LatLng ? pos : new google.maps.LatLng(pos.lat, pos.lng));
+  const no = proy.fromLatLngToPoint(new google.maps.LatLng(b.getNorthEast().lat(), b.getSouthWest().lng()));
+  const x = (p.x - no.x) * esc, y = (p.y - no.y) * esc, a = areaLibre(), m = 24;
+  return x < a.L + m || x > a.R - m || y < a.T + m || y > a.B - m;
+}
+
 function centrarEnCercana(manual){
   return new Promise(ok => {
     if (!navigator.geolocation) { if (manual) avisoBreve('Tu navegador no da la ubicación.'); return ok(); }
@@ -436,7 +483,9 @@ function centrarEnCercana(manual){
       // Fuera de la zona de cobertura (más de 30 km de cualquier estación): vista general.
       if (mejor && dMejor < 30000) {
         const dLat = 500 / 111320, dLng = 500 / (111320 * Math.cos(mejor.lat * Math.PI / 180));
-        map.fitBounds({north: mejor.lat + dLat, south: mejor.lat - dLat, east: mejor.lng + dLng, west: mejor.lng - dLng}, 0);
+        const a = areaLibre();
+        map.fitBounds({north: mejor.lat + dLat, south: mejor.lat - dLat, east: mejor.lng + dLng, west: mejor.lng - dLng},
+          {left: a.L, top: a.T, right: window.innerWidth - a.R, bottom: window.innerHeight - a.B});
       } else if (manual) avisoBreve('Estás fuera de la zona de Metrobús, Mexibús y Mexicable.');
       ok();
     }, () => { clearTimeout(fin); if (manual) avisoBreve('No se pudo obtener tu ubicación (revisa el permiso del navegador).'); ok(); },
@@ -779,6 +828,7 @@ async function abrirEstacion(marker, linea, nombre, color, etiqueta){
   if (pos) html += `<div class="c-acciones"><button class="c-btn tonal" onclick="comoLlegar(${pos.lat()},${pos.lng()})">${ICO_LLEGAR}Cómo llegar aquí</button></div>`;
   infoAbiertaId = null; siguiendoId = null;
   mostrarCarta(html, 'estacion');
+  if (pos && puntoTapado(pos)) centrarVisible(pos);
 }
 function comoLlegar(lat, lon){
   window.open(`https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}&travelmode=transit`, '_blank', 'noopener');
@@ -1067,6 +1117,7 @@ function abrirUnidad(id){
   infoAbiertaId = id;
   mostrarCarta(htmlCartaUnidad(m.__v), 'unidad');
   imagenCarta(m.__v);
+  if (puntoTapado(m.getPosition())) centrarVisible(m.getPosition());
 }
 // Ilustración frontal del modelo con el económico en negativo abajo (Frontales.conNumero); si el
 // catálogo trae foto, la foto la sustituye al cargar, con sus créditos.
@@ -1107,8 +1158,7 @@ function imagenCarta(v){
 function verEnMapa(id){
   const m = vehicleMarkers[id];
   if (!m) return;
-  map.panTo(m.getPosition());
-  if (map.getZoom() < 16) map.setZoom(16);
+  centrarVisible(m.getPosition(), Math.max(map.getZoom(), 16));
 }
 function alternarSeguir(id){
   siguiendoId = siguiendoId === id ? null : id;
@@ -1125,7 +1175,7 @@ function actualizarCartaUnidad(id, v, pos){
   c.innerHTML = `<button class="cerrar" onclick="cerrarCarta()" aria-label="Cerrar">${ICO_X}</button>` + htmlCartaUnidad(v);
   if (img) document.getElementById('cartaImg').replaceWith(img);
   if (cred) document.getElementById('cartaCred').replaceWith(cred);
-  if (siguiendoId === id && pos) map.panTo(pos);
+  if (siguiendoId === id && pos) centrarVisible(pos);
 }
 function iconoDe(v){
   const color = LINE_COLORS[v.line] || '#bbb';
@@ -1337,10 +1387,9 @@ function focusVehicle(id){
   const marker = vehicleMarkers[id];
   if (!marker) return;
   if (!marker.getMap()) { marker.setOpacity(1); marker.setMap(map); }
-  if (window.matchMedia('(max-width:768px)').matches) toggleHoja(false);   // la hoja no tapa la unidad
-  map.panTo(marker.getPosition());
-  map.setZoom(15);
+  // Primero la carta (abre y cierra la hoja en el teléfono) y luego se centra en el hueco que queda.
   abrirUnidad(id);
+  centrarVisible(marker.getPosition(), 15);
 }
 
 let timerBusqueda = 0;
