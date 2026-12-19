@@ -130,12 +130,19 @@ STATIC_CHECK_SECONDS = int(os.environ.get('STATIC_CHECK_SECONDS', '1800'))
 _jornadas = None
 app = Flask(__name__, static_folder=None)
 
-# Endpoints KYC (Didit): /api/didit/session, /webhook, /status. Requiere didit_backend.py + env vars.
-try:
-    from didit_backend import didit_bp
-    app.register_blueprint(didit_bp)
-except Exception as _e:
-    print(f'[didit] blueprint no cargado: {_e}', flush=True)
+# Endpoints KYC (Didit): /api/didit/session, /webhook, /status. APAGADOS por omisión desde dic-2026:
+# la app ya verifica en el teléfono y /status devolvía el nombre verificado de cualquier uid sin
+# autenticación. Solo se registran con DIDIT_ENABLED=1 en el entorno (no hacerlo sin antes proteger
+# las rutas). account_deletion._borrar_kyc sigue importando didit_backend como módulo para borrar
+# kyc_store.json al eliminar una cuenta: eso no depende de que el blueprint esté registrado.
+if os.environ.get('DIDIT_ENABLED', '').strip() == '1':
+    try:
+        from didit_backend import didit_bp
+        app.register_blueprint(didit_bp)
+    except Exception as _e:
+        print(f'[didit] blueprint no cargado: {_e}', flush=True)
+else:
+    print('[didit] blueprint desactivado (DIDIT_ENABLED != 1)', flush=True)
 
 # Voz TTS (AWS Polly, voz Mia): /api/tts. Requiere tts_backend.py + boto3 + credenciales AWS/Polly.
 try:
