@@ -39,7 +39,7 @@ public class GenerarServiciosWebTest {
                 List<String> rutas = new ArrayList<>(s.rutas);
                 if (linea < 100) {
                     if (rutas.isEmpty()) rutas.add(l.nombre);
-                    for (String r : rutas) svc.put(new JSONObject().put("t", r).put("c", hex(l.color)));
+                    for (String r : rutas) svc.put(new JSONObject().put("t", r).put("c", hex(s.colorRuta.getOrDefault(r, l.color))));
                     rutas.clear();
                 } else {
                     for (ServiciosEstacion.Marca m : s.marcas) {
