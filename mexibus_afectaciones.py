@@ -742,7 +742,7 @@ def computar_estado(posts):
                 # el tope de las 23:59 de las afectaciones (la extensión pasa la medianoche).
                 if ahora.timestamp() <= vigencia_informativo(post["message"], post["created_time"]) \
                         and a["linea"] not in informativo:
-                    informativo[a["linea"]] = _con_imagen_local([a])[0]
+                    informativo[a["linea"]] = dict(_con_imagen_local([a])[0], publicado=int(ts))
                 continue
             if edad_min > MXB_ESTADO_TTL:
                 continue
@@ -757,6 +757,8 @@ def computar_estado(posts):
         e = {"linea": int(ln), "estado": a["estado"], "lugar": a["lugar"], "info": a["info"]}
         if a.get("imagen"):
             e["imagen"] = a["imagen"]
+        if a.get("publicado"):
+            e["publicado"] = a["publicado"]   # lo usa horarios_aviso.py (año de la tabla)
         out.append(e)
     for ln, a in reciente.items():
         if "restablec" in a["estado"].lower():

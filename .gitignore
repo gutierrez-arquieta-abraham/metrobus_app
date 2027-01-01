@@ -53,3 +53,5 @@ data/cuentas_dispositivos.json
 data/supervisores.json
 data/unidades_estado.json
 data/imagenes_avisos/
+data/horarios_propuestas.json
+data/horarios_temporales.json

@@ -282,6 +282,25 @@ try:
 except Exception as _e:
     print(f'[admin_contingencia] no cargado: {_e}', flush=True)
 
+# Horarios especiales leídos de la imagen de los avisos con IA (Claude) + revisión en el panel
+# /admin/horarios; lo aprobado sale en /data/horarios_temporales.json -- ver horarios_aviso.py.
+try:
+    import horarios_aviso
+    app.register_blueprint(horarios_aviso.horarios_aviso_bp)
+
+    def _alerta_horarios(titulo, texto):
+        import admin_alertas as _al
+        return _al.enviar(titulo, texto)
+    horarios_aviso.registrar(lambda: [FEED_AFECT, FEED_METRO], _alerta_horarios)
+    try:
+        _bit.vigilar('horarios especiales', lambda: horarios_aviso.TEMPORALES_FILE)
+    except Exception:
+        pass
+    if os.environ.get('HORARIOS_IA', '1').split('#', 1)[0].strip() != '0':
+        horarios_aviso.iniciar()
+except Exception as _e:
+    print(f'[horarios_aviso] no cargado: {_e}', flush=True)
+
 # Política de privacidad + eliminación de cuenta: GET /privacy, GET/POST /delete-account(/confirmar),
 # POST /api/account/delete. Requiere account_deletion.py + firebase-admin (ya es dependencia del push).
 # Se importa el MÓDULO completo (no solo account_bp): device_registrar_token() de abajo reusa su
