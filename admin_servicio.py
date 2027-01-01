@@ -1,0 +1,264 @@
+# -*- coding: utf-8 -*-
+# ============================================================
+# MÓDULO   : admin_servicio.py   (Blueprint de Flask)
+# PROYECTO : GeoMB — Backend
+# ============================================================
+#
+# DESCRIPCIÓN:
+#
+# Dos interruptores del panel admin (mismo mTLS que /admin/afectacion):
+#   1. Ubicaciones de las unidades: apagado, GET /data/vehicles.json responde
+#      una lista vacía ("[]"); la app y la web muestran el mapa sin unidades.
+#      Las afectaciones y el resto de /data/* siguen igual.
+#   2. Web: "abierta" o "en soporte". En soporte, GET / (el mapa web) muestra
+#      un aviso de mantenimiento en vez del mapa. El admin puede seguir viéndolo:
+#      GET /admin/servicio/ver-web (con el certificado, en :8443) deja una
+#      cookie firmada y lo manda a https://geomb.duckdns.org/.
+#
+# Estado en data/servicio.json (fuera de git). La llave de la cookie se genera
+# sola la primera vez en data/servicio_llave (fuera de git, permisos 600).
+# Ante cualquier error al leer el estado: todo ABIERTO (un fallo aquí nunca
+# debe apagar el servicio).
+# ============================================================
+"""
+  GET  /admin/servicio            -> panel con los dos interruptores.
+  POST /admin/servicio/guardar    -> {"unidades": bool, "web_soporte": bool, "mensaje": str}
+  GET  /admin/servicio/ver-web    -> cookie de vista previa (12 h) + redirección a la web.
+"""
+
+import hashlib
+import hmac
+import html
+import json
+import os
+import secrets
+import time
+
+from flask import Blueprint, Response, redirect, request
+
+from admin_afect import _token_ok   # mismo criterio mTLS/token que /admin/afectacion
+
+admin_servicio_bp = Blueprint("admin_servicio", __name__)
+
+APP_DIR = os.path.dirname(os.path.abspath(__file__))
+SERVICIO_FILE = os.environ.get("SERVICIO_FILE", "").split("#", 1)[0].strip() \
+    or os.path.join(APP_DIR, "data", "servicio.json")
+LLAVE_FILE = os.path.join(os.path.dirname(SERVICIO_FILE), "servicio_llave")
+WEB_PUBLICA = os.environ.get("WEB_PUBLICA_URL", "https://geomb.duckdns.org/").strip() or "/"
+
+COOKIE = "geomb_soporte"
+COOKIE_DUR_S = 12 * 3600
+MENSAJE_MAX = 300
+_DEFECTO = {"unidades": True, "web_soporte": False, "mensaje": ""}
+
+
+def estado():
+    """{"unidades": bool, "web_soporte": bool, "mensaje": str}. Archivo ausente o inválido → todo abierto."""
+    try:
+        with open(SERVICIO_FILE, encoding="utf-8") as f:
+            d = json.load(f)
+        return {
+            "unidades": d.get("unidades", True) is not False,
+            "web_soporte": d.get("web_soporte", False) is True,
+            "mensaje": str(d.get("mensaje") or "")[:MENSAJE_MAX],
+        }
+    except Exception:
+        return dict(_DEFECTO)
+
+
+def unidades_activas():
+    return estado()["unidades"]
+
+
+def _guardar(nuevo):
+    os.makedirs(os.path.dirname(SERVICIO_FILE), exist_ok=True)
+    tmp = SERVICIO_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(dict(nuevo, actualizado=int(time.time())), f, ensure_ascii=False)
+    os.replace(tmp, SERVICIO_FILE)
+
+
+# --- cookie firmada de vista previa (para ver la web en soporte) ---------------------------
+def _llave():
+    try:
+        with open(LLAVE_FILE, "rb") as f:
+            k = f.read().strip()
+        if len(k) >= 32:
+            return k
+    except FileNotFoundError:
+        pass
+    k = secrets.token_hex(32).encode()
+    os.makedirs(os.path.dirname(LLAVE_FILE), exist_ok=True)
+    fd = os.open(LLAVE_FILE + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(k)
+    os.replace(LLAVE_FILE + ".tmp", LLAVE_FILE)
+    return k
+
+
+def _firma(exp):
+    return hmac.new(_llave(), f"soporte:{exp}".encode(), hashlib.sha256).hexdigest()
+
+
+def _cookie_valor(ahora=None):
+    exp = int(ahora if ahora is not None else time.time()) + COOKIE_DUR_S
+    return f"{exp}.{_firma(exp)}"
+
+
+def vista_previa_ok(valor, ahora=None):
+    """¿La cookie de vista previa es auténtica y no ha vencido?"""
+    try:
+        exp_s, firma = (valor or "").split(".", 1)
+        exp = int(exp_s)
+    except (ValueError, AttributeError):
+        return False
+    if exp < int(ahora if ahora is not None else time.time()):
+        return False
+    return hmac.compare_digest(firma, _firma(exp))
+
+
+def web_cerrada_para_esta_peticion():
+    """True si la web está en soporte y quien pide no trae una cookie de vista previa válida."""
+    if not estado()["web_soporte"]:
+        return False
+    try:
+        return not vista_previa_ok(request.cookies.get(COOKIE, ""))
+    except Exception:
+        return True
+
+
+def pagina_soporte():
+    msj = estado()["mensaje"] or ""
+    cuerpo = _SOPORTE_TPL.replace("__MENSAJE__", f"<p class='msj'>{html.escape(msj)}</p>" if msj else "")
+    return Response(cuerpo, status=503, mimetype="text/html",
+                    headers={"Retry-After": "3600", "Cache-Control": "no-store"})
+
+
+# --- rutas del panel -------------------------------------------------------------------------
+@admin_servicio_bp.route("/admin/servicio", methods=["GET"])
+def form():
+    e = estado()
+    h = (_HTML_TPL
+         .replace("__UNIDADES__", "checked" if e["unidades"] else "")
+         .replace("__SOPORTE__", "checked" if e["web_soporte"] else "")
+         .replace("__MENSAJE__", html.escape(e["mensaje"], quote=True)))
+    return Response(h, mimetype="text/html")
+
+
+@admin_servicio_bp.route("/admin/servicio/guardar", methods=["POST"])
+def guardar():
+    if not _token_ok():
+        return {"ok": False, "error": "token inválido"}, 403
+    body = request.get_json(silent=True) or {}
+    if not isinstance(body.get("unidades"), bool) or not isinstance(body.get("web_soporte"), bool):
+        return {"ok": False, "error": "datos inválidos"}, 400
+    nuevo = {
+        "unidades": body["unidades"],
+        "web_soporte": body["web_soporte"],
+        "mensaje": str(body.get("mensaje") or "").strip()[:MENSAJE_MAX],
+    }
+    _guardar(nuevo)
+    return dict(nuevo, ok=True)
+
+
+@admin_servicio_bp.route("/admin/servicio/ver-web", methods=["GET"])
+def ver_web():
+    if not _token_ok():
+        return Response("No autorizado", status=403, mimetype="text/plain")
+    r = redirect(WEB_PUBLICA)
+    # La cookie vale para el dominio sin importar el puerto: se pone en :8443 y se usa en :443.
+    r.set_cookie(COOKIE, _cookie_valor(), max_age=COOKIE_DUR_S, secure=True, httponly=True, samesite="Lax")
+    return r
+
+
+_SOPORTE_TPL = """<!doctype html><html lang="es"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>GeoMB · En mantenimiento</title>
+<style>
+ :root{color-scheme:light dark}
+ body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
+   font:16px/1.5 system-ui,Segoe UI,Roboto,sans-serif;background:#FFF8F7;color:#1C1B1B;padding:24px}
+ @media (prefers-color-scheme:dark){body{background:#141313;color:#E6E1E1}.card{background:#201F1F}}
+ .card{max-width:440px;background:#fff;border-radius:20px;padding:28px 24px;box-shadow:0 2px 12px rgba(0,0,0,.12);text-align:center}
+ img{width:64px;height:64px;border-radius:16px}
+ h1{font-size:21px;margin:.5em 0 .3em}
+ p{margin:.4em 0;color:inherit;opacity:.85}
+ .msj{opacity:1;font-weight:600}
+ .en{font-size:13px;opacity:.6;margin-top:1em}
+ a{color:#D40D0D}
+</style></head><body><div class="card">
+<img src="/icons/app/ic_launcher.webp" alt="GeoMB">
+<h1>Estamos dando mantenimiento</h1>
+<p>El mapa web de GeoMB no está disponible por el momento. Vuelve pronto.</p>
+__MENSAJE__
+<p>La app de Android sigue funcionando.</p>
+<p class="en">GeoMB web is under maintenance. Please come back soon.</p>
+<p><a href="/privacy">Privacidad</a> · <a href="/terms">Términos</a> ·
+<a href="mailto:abraham566712@gmail.com">Contacto</a></p>
+</div></body></html>"""
+
+
+_HTML_TPL = """<!doctype html><html lang="es"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GeoMB · Servicio</title>
+<style>
+ :root{color-scheme:dark}
+ *{box-sizing:border-box}
+ body{margin:0;font:16px/1.4 system-ui,Segoe UI,Roboto,sans-serif;background:#111;color:#eee;padding:16px}
+ h1{font-size:19px;margin:.2em 0 .6em}
+ .sw{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#1c1c1c;
+   border:1px solid #333;border-radius:12px;padding:14px;margin:12px 0 4px}
+ .sw b{display:block}
+ .sw input{width:26px;height:26px;flex:none}
+ label{display:block;margin:.7em 0 .2em;font-size:13px;color:#bbb}
+ input[type=text],input[type=password]{width:100%;padding:12px;border-radius:10px;border:1px solid #333;background:#1c1c1c;color:#eee;font-size:16px}
+ button{margin-top:18px;width:100%;padding:15px;border:0;border-radius:12px;background:#D40D0D;color:#fff;font-size:17px;font-weight:600}
+ a.btn{display:block;text-align:center;margin-top:10px;padding:13px;border-radius:12px;border:1px solid #444;color:#eee;text-decoration:none}
+ #msg{margin-top:14px;padding:12px;border-radius:10px;display:none;font-size:14px}
+ .ok{background:#123d1a;color:#9be7a6}.err{background:#3d1212;color:#e79b9b}
+ .hint{font-size:12px;color:#888;margin-top:2px}
+</style></head><body>
+<h1>Servicio</h1>
+
+<label>Token de admin (opcional, con certificado no hace falta)</label>
+<input id="token" type="password" autocomplete="off" placeholder="solo si no usas certificado">
+
+<div class="sw"><span><b>Ubicación de las unidades</b>
+<span class="hint">Apagado: /data/vehicles.json manda la lista vacía y la app y la web muestran el mapa sin
+unidades. Las afectaciones siguen funcionando.</span></span>
+<input id="unidades" type="checkbox" __UNIDADES__></div>
+
+<div class="sw"><span><b>Web en soporte</b>
+<span class="hint">Encendido: quien abre geomb.duckdns.org ve un aviso de mantenimiento en vez del mapa.
+La app, los datos, /privacy, /terms y /delete-account siguen igual.</span></span>
+<input id="soporte" type="checkbox" __SOPORTE__></div>
+
+<label>Mensaje para el aviso de la web (opcional)</label>
+<input id="mensaje" type="text" maxlength="300" value="__MENSAJE__" placeholder="p. ej. Volvemos hoy a las 20:00">
+
+<button id="btnGuardar">Guardar</button>
+<a class="btn" href="/admin/servicio/ver-web">Ver la web como admin (12 h)</a>
+<div class="hint">Abre el mapa web aunque esté en soporte, solo en este navegador.</div>
+<div id="msg"></div>
+<script>
+ var tk = document.getElementById('token');
+ tk.value = localStorage.getItem('geomb_admin_token') || '';
+ tk.addEventListener('change', function(){ localStorage.setItem('geomb_admin_token', tk.value); });
+ document.getElementById('btnGuardar').addEventListener('click', function(){
+  var m = document.getElementById('msg'); m.style.display = 'block';
+  fetch('/admin/servicio/guardar', {method:'POST', headers:{'Content-Type':'application/json',
+    'X-Admin-Token': tk.value}, body: JSON.stringify({
+      unidades: document.getElementById('unidades').checked,
+      web_soporte: document.getElementById('soporte').checked,
+      mensaje: document.getElementById('mensaje').value})})
+   .then(function(r){ return r.json().then(function(j){ return {s:r.status, j:j}; }); })
+   .then(function(x){
+    if (x.j.ok) { m.className = 'ok'; m.textContent = '✅ Guardado: unidades ' + (x.j.unidades ? 'encendidas' : 'APAGADAS') +
+      ' · web ' + (x.j.web_soporte ? 'EN SOPORTE' : 'abierta'); }
+    else { m.className = 'err'; m.textContent = '⚠ ' + (x.j.error || ('error ' + x.s)); }
+   })
+   .catch(function(e){ m.className = 'err'; m.textContent = '⚠ ' + e; });
+ });
+</script>
+</body></html>"""

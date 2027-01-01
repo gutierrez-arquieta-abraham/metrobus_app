@@ -5,7 +5,7 @@
 {% block content %}
   <img class="dev-logo" src="/icons/dev/ag_developments_naranja_oscuro.svg" alt="Abraham Gutierrez Developments">
   <h1>Política de privacidad</h1>
-  <p class="subtitle">Última actualización: 16 de diciembre de 2026. Aplica a todas las aplicaciones publicadas por
+  <p class="subtitle">Última actualización: 1 de enero de 2027. Aplica a todas las aplicaciones publicadas por
     <strong>Abraham Gutierrez Developments</strong> y a sus sitios web (como geomb.duckdns.org).</p>
 
   <div class="card">
@@ -189,7 +189,10 @@
       para identificarte ni para publicidad. Para poder aplicar un bloqueo, el servidor guarda <strong>solo en
       memoria</strong> la lista de los últimos dispositivos e IP que se conectaron, que se borra cada vez que se
       reinicia. La app también puede registrar errores técnicos (modelo y versión de Android, versión de la
-      app y el error) para corregir fallas; con sesión iniciada se guardan junto a tu historial de uso.</p>
+      app y el error) para corregir fallas; con sesión iniciada se guardan junto a tu historial de uso. Los cierres
+      inesperados de la app y esos errores técnicos también se envían a <strong>Firebase Crashlytics</strong> (Google):
+      el detalle técnico del error, el modelo y la versión de Android, la versión de la app y un identificador
+      aleatorio de la instalación. No incluye tu nombre, tu correo, tu ubicación ni el contenido de tus reportes.</p>
 
     <h3>Traducción y procesamiento en el teléfono</h3>
     <p>Para mostrar la app en otros idiomas se usa la traducción de Google ML Kit, que descarga el modelo del idioma
@@ -266,7 +269,8 @@
     <h2>Con quién se comparten</h2>
     <ul>
       <li><strong>Google / Firebase</strong> — autenticación (Firebase Authentication), base de datos (Firestore),
-        notificaciones (Firebase Cloud Messaging), mapas (Google Maps SDK) y anuncios (AdMob).</li>
+        notificaciones (Firebase Cloud Messaging), reportes de fallos (Firebase Crashlytics), mapas (Google Maps SDK)
+        y anuncios (AdMob).</li>
       <li><strong>Amazon Web Services</strong> — síntesis de voz (Amazon Polly, voz "Mia") para las locuciones del
         recorrido guiado con voz.</li>
       <li><strong>Fish Audio</strong> — síntesis de voz (voz "Ximena"). A los servicios de voz solo se les envía el

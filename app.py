@@ -196,6 +196,16 @@ except Exception as _e:
     _ADMIN_BLOQUEOS_DISPONIBLE = False
     print(f'[admin_bloqueos] blueprint no cargado: {_e}', flush=True)
 
+# Interruptores de servicio: ubicaciones de unidades (encendidas/apagadas) y web abierta/en soporte.
+# GET /admin/servicio, POST /admin/servicio/guardar, GET /admin/servicio/ver-web -- ver admin_servicio.py.
+try:
+    import admin_servicio
+    app.register_blueprint(admin_servicio.admin_servicio_bp)
+    _ADMIN_SERVICIO_DISPONIBLE = True
+except Exception as _e:
+    _ADMIN_SERVICIO_DISPONIBLE = False
+    print(f'[admin_servicio] blueprint no cargado: {_e}', flush=True)
+
 # Política de privacidad + eliminación de cuenta: GET /privacy, GET/POST /delete-account(/confirmar),
 # POST /api/account/delete. Requiere account_deletion.py + firebase-admin (ya es dependencia del push).
 # Se importa el MÓDULO completo (no solo account_bp): device_registrar_token() de abajo reusa su
@@ -571,6 +581,13 @@ def read_renew_config():
 
 @app.route('/')
 def index():
+    # Web "en soporte" (panel /admin/servicio): aviso de mantenimiento salvo con la cookie de admin.
+    if _ADMIN_SERVICIO_DISPONIBLE:
+        try:
+            if admin_servicio.web_cerrada_para_esta_peticion():
+                return admin_servicio.pagina_soporte()
+        except Exception:
+            pass
     return send_from_directory(APP_DIR, 'index.html')
 
 
@@ -590,6 +607,13 @@ def _respuesta_json_eficiente(payload, gz, etag):
 
 @app.route('/data/vehicles.json')
 def vehicles():
+    # Ubicaciones apagadas desde el panel (/admin/servicio): lista vacía, sin caché.
+    if _ADMIN_SERVICIO_DISPONIBLE:
+        try:
+            if not admin_servicio.unidades_activas():
+                return Response('[]', mimetype='application/json', headers={'Cache-Control': 'no-store'})
+        except Exception:
+            pass
     with _state_lock:
         payload, gz, etag = _vehicles_json, _vehicles_gz, _vehicles_etag
     if payload is None:

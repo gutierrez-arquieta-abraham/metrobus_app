@@ -56,6 +56,14 @@ del EC2 la fija con `$remote_addr`, config en `sites-available/geomb` y `geomb-a
 lo pone: podría venir del cliente). Tests: `test_admin_bloqueos.py`.
 Base legal: Términos → "Usos no permitidos", "Cita de la fuente", "Actualizaciones obligatorias", "Suspensión y bloqueo".
 
+## Interruptores de servicio (`admin_servicio.py`)
+Panel `https://geomb.duckdns.org:8443/admin/servicio` (mismo mTLS): **ubicaciones de las unidades** (apagado ⇒
+`/data/vehicles.json` responde `[]`, sin caché; las afectaciones y demás `/data/*` siguen) y **web en soporte**
+(encendido ⇒ `GET /` responde 503 con aviso de mantenimiento; `/privacy`, `/terms`, `/delete-account`, `/data/*` y
+`/api/*` siguen). Para ver el mapa web en soporte: botón "Ver la web como admin" (`/admin/servicio/ver-web`, cookie
+firmada HMAC de 12 h). Estado en `data/servicio.json`, llave en `data/servicio_llave` (ambos fuera de git). Archivo
+ausente o inválido ⇒ todo abierto. Tests: `test_admin_servicio.py`.
+
 ## Caducidad de afectaciones
 `MXB_ESTADO_TTL` (min, default 420 = 7 h; usar 300–540 para 5–9 h) **y tope duro a las 23:59 CDMX** del día del post
 (`_fin_del_dia_local`, `zoneinfo America/Mexico_City`). Aplica al feed Mexibús, al estado Metrobús y a los overrides manuales.
