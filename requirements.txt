@@ -22,9 +22,9 @@ boto3>=1.34
 # Normalización de volumen de la voz (tts_backend._normalizar): trae su propio binario de ffmpeg (sin apt).
 imageio-ffmpeg>=0.5
 
-# Lectura con IA de las tablas de horarios de la imagen de los avisos (horarios_aviso.py, API de
-# Anthropic). Requiere ANTHROPIC_API_KEY en geomb.env; sin llave el panel funciona a mano.
-anthropic>=2.25
+# Lectura con IA de las tablas de horarios (opcional, horarios_aviso.py): NO se instala por defecto;
+# el servidor usa el OCR gratuito de abajo. Para usar la IA: pip install "anthropic>=2.25" y poner
+# ANTHROPIC_API_KEY en geomb.env.
 
 # Lector OCR gratuito de esas mismas tablas (horarios_ocr.py): prepara la imagen con Pillow y la lee
 # con Tesseract (binario del sistema: sudo apt install tesseract-ocr tesseract-ocr-spa).
