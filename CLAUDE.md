@@ -1,21 +1,25 @@
 # CLAUDE.md — Backend GeoMB (metrobus_app)
 
 Backend del proyecto **GeoMB** (app Android de transporte CDMX/Edomex: Metrobús L1–L7, Mexibús, Mexicable).
-Sirve la web + datos en vivo + afectaciones + push FCM. Producción: `https://geomb.duckdns.org` (EC2 Ubuntu, IP 78.14.99.249).
+Sirve la web + datos en vivo + afectaciones + push FCM. Producción: `https://geomb.duckdns.org` → **Oracle Cloud** (Ubuntu 24.04, región Querétaro, 45 GB de disco, 11 GB RAM),
+desde ene-2027. El **EC2 de AWS** (IP 78.14.99.249) queda como **respaldo**: mismo layout, se activa moviendo la IP en DuckDNS
+(la app siempre llama a `geomb.duckdns.org`). Detalle de la migración e instalación desde cero: `docs/SESION_2027-01_oracle.md`.
 
-## Arquitectura (3 servicios systemd en el EC2)
+## Arquitectura (3 servicios systemd en el servidor)
 - **`metrobus-web.service`** → `app.py` (Flask, corre con `gunicorn app:app` en `127.0.0.1:8000`).
   - Ubicación en el server: `/home/ubuntu/metrobus_app` · env: `/home/ubuntu/geomb.env` (+ drop-in `kyc.conf` con llaves Didit).
   - Sirve: `/` (index.html), `/data/vehicles.json` (posiciones en vivo, feed Sonda GTFS-rt), `/data/routes.json`,
     `/data/afectaciones_mexibus.json` (panel, ver abajo), `/data/modelos.csv`, `/health`.
-  - Blueprints: `didit_backend.py` (KYC `/api/didit/*`), `tts_backend.py` (voz Polly/Fish `/api/tts` y paquete `.zip` `POST /api/tts/paquete`; caché PERMANENTE de mp3 en `TTS_CACHE` = `/home/ubuntu/metrobus_app/tts_cache`, cada frase se sintetiza una sola vez para todos los dispositivos; se sirve una copia NORMALIZADA `<clave>.n1.mp3` a `TTS_LUFS` = −16 LUFS, 64 kbps mono 24 kHz (`TTS_BITRATE`; ffmpeg de `imageio-ffmpeg`), hecha desde el crudo sin volver a sintetizar; el crudo se BORRA después por espacio salvo `TTS_GUARDAR_CRUDO=1` — `tools/compactar_tts_cache.py` hace lo mismo con lo ya guardado. **Disco del EC2 chico (6.7 GB):** lleno, las frases nuevas fallan al guardarse (502) y Fish cobra igual; journald limitado a 150 MB), `admin_afect.py` (panel afectaciones),
+  - Blueprints: `didit_backend.py` (KYC `/api/didit/*`), `tts_backend.py` (voz Polly/Fish `/api/tts` y paquete `.zip` `POST /api/tts/paquete`; caché PERMANENTE de mp3 en `TTS_CACHE` = `/home/ubuntu/metrobus_app/tts_cache`, cada frase se sintetiza una sola vez para todos los dispositivos; se sirve una copia NORMALIZADA `<clave>.n1.mp3` a `TTS_LUFS` = −16 LUFS, 64 kbps mono 24 kHz (`TTS_BITRATE`; ffmpeg de `imageio-ffmpeg`), hecha desde el crudo sin volver a sintetizar; el crudo se BORRA después por espacio salvo `TTS_GUARDAR_CRUDO=1` — `tools/compactar_tts_cache.py` hace lo mismo con lo ya guardado. **Disco:** Oracle tiene 45 GB; en el EC2 (6.7 GB) el disco lleno hace fallar las frases nuevas (502) y Fish cobra igual; journald limitado a 150 MB. **Audios importados:** si falta una frase, antes de sintetizar se busca en `TTS_IMPORTADOS` (= `tts_cache/importados`, el `.zip` que exporta la app descomprimido ahí) por voz + `String.hashCode()` del texto y se copia a la caché), `admin_afect.py` (panel afectaciones),
     `account_deletion.py` (`GET /privacy`, `GET/POST /delete-account(/confirmar)`, `POST /api/account/delete` — cumplimiento Google Play).
-- **`metrobus-push.service`** → `push_metrobus.py` en `/home/ubuntu`. Raspa el estado de Metrobús (gov) + elevadores/mantenimiento,
+- **`metrobus-push.service`** → `push_metrobus.py` (en Oracle corre **desde el repo**, `WorkingDirectory=/home/ubuntu/metrobus_app`,
+  porque importa `detector_proximidad`/`device_alertas` y la base `device_alertas.db` debe ser la misma que la del web; en el EC2
+  era una copia en `/home/ubuntu`). Raspa el estado de Metrobús (gov) + elevadores/mantenimiento,
   empuja por FCM (topic `afectaciones`) **y escribe `metrobus_app/data/afect_metrobus.json`** (estado persistente para el panel).
 - **`mexibus-afectaciones.service`** → `mexibus_afectaciones.py` en `/opt/geomb-afect`. Sondea 3 feeds RSS.app de SITRAMYTEM →
   FCM + escribe `data/afectaciones_mexibus.json`. poll 60 s. Regla: `#ampliación` + línea 3 ⇒ **L3A (113)**.
 
-nginx (Certbot/Let's Encrypt) termina el TLS y hace proxy a gunicorn. `firebase.json` y llaves viven **solo en el EC2**.
+nginx (Certbot/Let's Encrypt) termina el TLS y hace proxy a gunicorn. `firebase.json` y llaves viven **solo en el servidor** (Oracle / EC2).
 
 ## Jornadas por route_id (letrero de las unidades)
 `jornadas_backend.py` completa `line`/`origen`/`destino` de **cada** unidad de `/data/vehicles.json` (la app solo lo consume):
@@ -44,7 +48,7 @@ El manual **gana** mientras no venza. Si una línea trae varias afectaciones a l
 - **Auth por certificado cliente (mTLS)**, no token: el panel vive en `https://geomb.duckdns.org:8443/admin/afectacion`
   (nginx `ssl_verify_client on`, CA propia en `/etc/nginx/certs/geomb-admin-ca.crt`). `/admin` está **bloqueado (404) en el `:443`**
   para que no se pueda falsear el header. El cliente importa `geomb-admin.p12` (llave dedicada, NO la .jks de firma del APK).
-  Flask confía en `X-Client-Verify: SUCCESS` (lo pone nginx). `ADMIN_TOKEN` solo como respaldo local. Puerto 8443 abierto en el SG de AWS.
+  Flask confía en `X-Client-Verify: SUCCESS` (lo pone nginx). `ADMIN_TOKEN` solo como respaldo local. Puerto 8443 abierto en la Security List de Oracle / el SG de AWS. La **misma CA** en los dos servidores ⇒ el mismo `geomb-admin.p12` entra en ambos (CN `GeoMB Admin CA`, cert cliente `abraham-admin`, vence dic-2028).
 
 ## Bloqueos por dispositivo y red (`admin_bloqueos.py`)
 Panel `https://geomb.duckdns.org:8443/admin/bloqueos` (mismo mTLS): bloquea un **dispositivo** (header `X-Device-ID`, ID aleatorio
@@ -52,7 +56,7 @@ de la instalación) o una **red** (IP o CIDR, máximo /16; nunca privadas/loopba
 **403 `{"error":"acceso_bloqueado","motivo"}`** a `/data/*` y `/api/*`; libres siempre `/data/acceso.json`, `/data/version.json` y
 `/api/account/delete`. La app consulta `/data/acceso.json` al arrancar (`AccesoBloqueado`) y muestra un aviso fijo. Datos en
 `data/bloqueos.json`; "vistos recientemente" solo en memoria. La IP sale de la última entrada de `X-Forwarded-For` (el nginx
-del EC2 la fija con `$remote_addr`, config en `sites-available/geomb` y `geomb-admin`); `X-Real-IP` solo de respaldo (nginx no
+del servidor la fija con `$remote_addr`, config en `sites-available/geomb` y `geomb-admin`); `X-Real-IP` solo de respaldo (nginx no
 lo pone: podría venir del cliente). Tests: `test_admin_bloqueos.py`.
 Base legal: Términos → "Usos no permitidos", "Cita de la fuente", "Actualizaciones obligatorias", "Suspensión y bloqueo".
 
@@ -69,13 +73,17 @@ ausente o inválido ⇒ todo abierto. Tests: `test_admin_servicio.py`.
 (`_fin_del_dia_local`, `zoneinfo America/Mexico_City`). Aplica al feed Mexibús, al estado Metrobús y a los overrides manuales.
 
 ## Deploy
-`deploy_backend.sh` (correr desde una PC con la llave `.pem`): scp a las 3 rutas + reinicia los 3 servicios + `--test` del parser + verificación HTTP.
+- **Oracle:** el código es un clon de git en `/home/ubuntu/metrobus_app`. Actualizar = `git pull origin master` + copiar
+  `mexibus_afectaciones.py` a `/opt/geomb-afect/` si cambió + `sudo systemctl restart metrobus-web metrobus-push mexibus-afectaciones`
+  (comandos en `docs/SESION_2027-01_oracle.md`). gunicorn con **1 worker** (`-w 1 --threads 8`): los hilos de sondeo viven en el
+  proceso; con varios workers se duplicarían.
+- **EC2 (respaldo):** `deploy_backend.sh` (desde una PC con la llave `.pem`): scp a las 3 rutas + reinicia los 3 servicios + `--test` del parser + verificación HTTP.
 - El **venv** `/home/ubuntu/venv` ya trae todas las deps. **No** usar el pip del sistema (Ubuntu lo bloquea, PEP 668). Usar `/home/ubuntu/venv/bin/pip`.
 - `.env` de systemd: comentarios **en su propia línea** (systemd no ignora comentarios en línea).
 
 ## Seguridad — NO commitear
 `.gitignore` ya excluye: `*.pem`, `*.p12`, `*.key`, `*.jks`, `firebase.json`, `*.env` (salvo `.env.example`), `kyc_store.json`.
-Nunca poner llaves/tokens en el repo ni en claro. Los secretos viven en `geomb.env` / drop-in systemd / `firebase.json`, solo en el EC2.
+Nunca poner llaves/tokens en el repo ni en claro. Los secretos viven en `geomb.env` / `/opt/geomb-afect/.env` / `firebase.json`, solo en el servidor.
 
 ## Pendientes backend
 - L2 Express: capturar patrón de paradas.
