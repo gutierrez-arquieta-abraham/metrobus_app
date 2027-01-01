@@ -122,6 +122,7 @@ _vehicles_json = None
 # un 304 (feed sin cambios desde la última consulta del cliente) no manda cuerpo.
 _vehicles_gz = None
 _vehicles_etag = None
+_vehiculos_n = None   # unidades en el último feed (para /admin)
 _last_update_ts = None
 # GTFS ESTÁTICO de Sonda (liga S3 de 12 h que llega en el mismo correo que la del tiempo real, o la que
 # devuelva partnerValidation): se baja cuando cambia y regenera data/jornadas.json.
@@ -206,6 +207,23 @@ except Exception as _e:
     _ADMIN_SERVICIO_DISPONIBLE = False
     print(f'[admin_servicio] blueprint no cargado: {_e}', flush=True)
 
+# Inicio del panel (/admin), estado del servidor y mensaje a todos -- ver admin_panel.py.
+try:
+    import admin_panel
+    app.register_blueprint(admin_panel.admin_panel_bp)
+
+    def _en_vivo_para_panel():
+        with _state_lock:
+            return {'ultimo_feed_ts': _last_update_ts, 'unidades': _vehiculos_n,
+                    'archivos': {'feed Mexibús': FEED_AFECT, 'estado Metrobús': FEED_METRO},
+                    'manual_file': MANUAL_AFECT}
+    admin_panel.registrar_fuente_en_vivo(_en_vivo_para_panel)
+    # Hilo de mensajes programados (gunicorn -w 1: un solo hilo). ADMIN_MENSAJES_PROGRAMADOR=0 lo apaga.
+    if os.environ.get('ADMIN_MENSAJES_PROGRAMADOR', '1').split('#', 1)[0].strip() != '0':
+        admin_panel.iniciar_programador()
+except Exception as _e:
+    print(f'[admin_panel] blueprint no cargado: {_e}', flush=True)
+
 # Política de privacidad + eliminación de cuenta: GET /privacy, GET/POST /delete-account(/confirmar),
 # POST /api/account/delete. Requiere account_deletion.py + firebase-admin (ya es dependencia del push).
 # Se importa el MÓDULO completo (no solo account_bp): device_registrar_token() de abajo reusa su
@@ -247,6 +265,20 @@ def gate_bloqueos():
     except Exception:
         return None
     return admin_bloqueos.respuesta_bloqueo(motivo) if motivo else None
+
+
+@app.before_request
+def gate_didit():
+    """Didit apagado desde /admin/servicio: /api/didit/* responde 503 (no se crean sesiones)."""
+    if not request.path.startswith('/api/didit') or not _ADMIN_SERVICIO_DISPONIBLE:
+        return None
+    try:
+        if not admin_servicio.didit_activo():
+            return Response(json.dumps({'error': 'didit_desactivado'}), status=503,
+                            mimetype='application/json', headers={'Cache-Control': 'no-store'})
+    except Exception:
+        pass
+    return None
 
 
 @app.before_request
@@ -444,9 +476,10 @@ def fetch_and_update(routes_by_id):
     crudo = payload.encode('utf-8')
     gz = gzip.compress(crudo, 6)
     etag = '"' + hashlib.sha1(crudo).hexdigest()[:20] + '"'
-    global _vehicles_gz, _vehicles_etag
+    global _vehicles_gz, _vehicles_etag, _vehiculos_n
     with _state_lock:
         _vehicles_json = payload
+        _vehiculos_n = len(vehicles)
         _vehicles_gz = gz
         _vehicles_etag = etag
         _last_update_ts = feed.header.timestamp
@@ -640,7 +673,14 @@ def afectaciones_mxb():
     # Feed Mexibús (mexibus_afectaciones) + estado Metrobús (push_metrobus). No colisionan
     # (Mexibús 101+ vs Metrobús 1-7); cada uno ya trae su propia expiración/actualización.
     porlinea = {}   # linea -> lista de afectaciones del feed
-    for ruta in (FEED_AFECT, FEED_METRO):
+    fuentes = (FEED_AFECT, FEED_METRO)
+    if _ADMIN_SERVICIO_DISPONIBLE:
+        try:
+            if not admin_servicio.feed_mexibus_activo():
+                fuentes = (FEED_METRO,)   # feed Mexibús apagado desde /admin/servicio
+        except Exception:
+            pass
+    for ruta in fuentes:
         try:
             with open(ruta, encoding='utf-8') as f:
                 doc = json.load(f)

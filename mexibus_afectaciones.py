@@ -485,9 +485,26 @@ def _init_fcm():
         firebase_admin.initialize_app(cred)
     _fcm_ready = True
 
+# Interruptor del panel admin (/admin/servicio, data/servicio.json del web): "feed_mexibus": false
+# apaga los push de este feed. Este proceso vive en /opt/geomb-afect, así que lee el archivo junto a
+# AFECT_MXB_OUT (o SERVICIO_FILE). Ante cualquier error: encendido.
+SERVICIO_FILE = (os.getenv("SERVICIO_FILE", "").split("#", 1)[0].strip()
+                 or (os.path.join(os.path.dirname(AFECT_MXB_OUT), "servicio.json") if AFECT_MXB_OUT else ""))
+
+def feed_activo():
+    if not SERVICIO_FILE:
+        return True
+    try:
+        with open(SERVICIO_FILE, encoding="utf-8") as f:
+            return json.load(f).get("feed_mexibus", True) is not False
+    except Exception:
+        return True
+
 def enviar_fcm(a):
     data = {"tipo": "afectacion", "linea": a["linea"],
             "estado": a["estado"], "lugar": a["lugar"], "info": a["info"]}
+    if not feed_activo():
+        print("  [apagado en el panel] sin push →", json.dumps(data, ensure_ascii=False)); return
     if DRY_RUN:
         print("  [DRY] FCM →", json.dumps(data, ensure_ascii=False)); return
     _init_fcm()
