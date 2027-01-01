@@ -485,16 +485,33 @@ def _html_inicio(r, e):
         ("/admin/bloqueos", "Bloqueos", "dispositivos y redes"),
         ("/admin/version", "Versión", "versión mínima de la app"),
         ("/admin/trazos", "Trazos", "desvíos temporales"),
+        ("/admin/contingencia", "Contingencia", "modos con fin automático"),
+        ("/admin/acciones", "Acciones", "reiniciar y forzar"),
+        ("/admin/alertas", "Alertas", "avisos cuando algo falla"),
+        ("/admin/bitacora", "Bitácora", "historial y deshacer"),
     ]
     grid = "".join(f"<a class='btn' href='{h}'><b>{t}</b><span>{d}</span></a>" for h, t, d in botones)
     return f"""<!doctype html><html lang="es"><head>{_ESTILO}<title>GeoMB · Panel</title></head><body>
 <h1>Panel de GeoMB</h1>
-<div class="grid">{grid}</div>
+{_aviso_contingencia()}<div class="grid">{grid}</div>
 <h2>Resumen</h2>{tabla(filas_res)}
 <h2>Estado del servidor</h2>{tabla(filas_srv)}
 <p class="hint">Hora del servidor (CDMX): {_e(_fecha(ahora))} · <a href="/admin/">Actualizar</a> ·
 <a href="/admin/estado.json">JSON</a></p>
 </body></html>"""
+
+
+def _aviso_contingencia():
+    try:
+        import admin_contingencia
+        d = admin_contingencia.activo()
+    except Exception:
+        d = None
+    if not d:
+        return ""
+    nombre = admin_contingencia.MODOS[d["modo"]]["nombre"]
+    return (f"<div class='item' style='border-color:#D40D0D'><b>Modo activo: {_e(nombre)}</b> · termina el "
+            f"{_e(_fecha(d['hasta']))} · <a href='/admin/contingencia' style='color:#fff'>ver</a></div>")
 
 
 def _html_mensaje(d):

@@ -115,6 +115,11 @@ app/build.gradle.kts del repo GeoMB.</div>
  tk.value = localStorage.getItem('geomb_admin_token') || '';
  tk.addEventListener('change', function(){ localStorage.setItem('geomb_admin_token', tk.value); });
  document.getElementById('btnGuardar').addEventListener('click', function(){
+  var nueva = parseInt(document.getElementById('minima').value || '0', 10);
+  var txt = nueva > 0 ? '¿Fijar la versión mínima en ' + nueva + '?\\n\\nLas instalaciones con una versión menor quedan BLOQUEADAS hasta que actualicen desde Play Store.'
+                      : '¿Quitar la versión mínima?\\n\\nTodas las versiones podrán usar el servidor.';
+  if (!confirm(txt)) return;
+  if (nueva > 0 && !confirm('Confirma otra vez: revisa que la versión ' + nueva + ' ya esté publicada en Play Store, o nadie podrá actualizar.')) return;
   var m = document.getElementById('msg'); m.style.display = 'block';
   fetch('/admin/version/guardar', {method:'POST', headers:{'Content-Type':'application/json',
     'X-Admin-Token': tk.value}, body: JSON.stringify({minima: parseInt(document.getElementById('minima').value || '0', 10)})})

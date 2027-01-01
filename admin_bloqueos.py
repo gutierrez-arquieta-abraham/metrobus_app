@@ -301,6 +301,13 @@ dispositivo.</div>
    }).catch(function(e){ m.className = 'err'; m.textContent = '⚠ ' + e; });
  }
  document.getElementById('btn').addEventListener('click', function(){
+  var t = document.getElementById('tipo').value, v = document.getElementById('valor').value.trim();
+  var qu = {dispositivo: 'ese dispositivo deja de recibir datos (unidades, afectaciones, voz) y ve un aviso de bloqueo',
+            red: 'TODOS los dispositivos con esa IP o rango dejan de recibir datos (puede afectar a más personas en la misma red)',
+            cuenta: 'esa cuenta queda bloqueada en todos los teléfonos donde inicie sesión'}[t] || 'se bloquea';
+  if (!v) { alert('Falta el valor a bloquear.'); return; }
+  if (!confirm('¿Bloquear ' + t + ' «' + v + '»?\\n\\nEfecto: ' + qu + '.\\nSe puede quitar después o deshacer en la bitácora.')) return;
+  if (t === 'red' && v.indexOf('/') >= 0 && !confirm('Es un rango de red: puede bloquear a muchas personas. ¿Seguro?')) return;
   enviar('agregar', document.getElementById('tipo').value, document.getElementById('valor').value,
          document.getElementById('motivo').value);
  });

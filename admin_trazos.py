@@ -358,6 +358,9 @@ _HTML_TPL = """<!doctype html><html lang="es"><head>
    duracion_h: parseFloat(document.getElementById('duracion').value) || null,
    estaciones: estaciones, ruta: puntos,
   };
+  if (!confirm('¿Publicar este desvío en la línea ' + numero + '?\\n\\n' + estaciones.length + ' estaciones, ' + puntos.length +
+     ' puntos de trazo, ' + (body.duracion_h ? body.duracion_h + ' h' : 'duración por defecto') +
+     '.\\nLa app lo muestra a todos en el mapa y el planificador en cuanto se guarde.')) return;
   fetch('/admin/trazos/guardar', {method:'POST', headers:{'Content-Type':'application/json',
     'X-Admin-Token': localStorage.getItem('geomb_admin_token') || ''}, body: JSON.stringify(body)})
    .then(function(r){ return r.json().then(function(j){ return {s:r.status, j:j}; }); })

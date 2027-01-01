@@ -224,6 +224,62 @@ try:
 except Exception as _e:
     print(f'[admin_panel] blueprint no cargado: {_e}', flush=True)
 
+# Bitácora de cambios del panel + Deshacer (ver admin_bitacora.py). Compara los archivos de estado
+# antes y después de cada POST a /admin/*, así que cubre todas las secciones sin tocarlas.
+try:
+    import admin_bitacora as _bit
+
+    def _modattr(nombre_mod, attr):
+        import importlib
+        return lambda: getattr(importlib.import_module(nombre_mod), attr)
+    _bit.vigilar('servicio', _modattr('admin_servicio', 'SERVICIO_FILE'))
+    _bit.vigilar('bloqueos', _modattr('admin_bloqueos', 'BLOQUEOS_FILE'))
+    _bit.vigilar('versión mínima', _modattr('admin_version', 'VERSION_FILE'))
+    _bit.vigilar('trazos temporales', _modattr('admin_trazos', 'RUTAS_TEMP_FILE'))
+    _bit.vigilar('avisos manuales', _modattr('admin_afect', 'MANUAL_FILE'),
+                 nota='Deshacer quita o restaura el aviso en el panel; la notificación que ya salió no se retira.')
+    _bit.vigilar('mensajes programados', _modattr('admin_panel', 'MENSAJES_FILE'), deshacible=False)
+    app.register_blueprint(_bit.admin_bitacora_bp)
+    app.before_request(_bit.antes_de_peticion)
+    app.after_request(_bit.despues_de_peticion)
+except Exception as _e:
+    print(f'[admin_bitacora] no cargada: {_e}', flush=True)
+
+# Acciones del servidor desde el panel: reiniciar servicios (lista cerrada) y forzar actualizaciones.
+try:
+    import admin_acciones
+    admin_acciones.registrar_callback('sonda', lambda: refresh_rt_url_from_api())
+    admin_acciones.registrar_callback('gtfs', lambda: forzar_gtfs_estatico())
+    app.register_blueprint(admin_acciones.admin_acciones_bp)
+except Exception as _e:
+    print(f'[admin_acciones] no cargado: {_e}', flush=True)
+
+# Alertas automáticas al admin (push a sus teléfonos + correo) -- ver admin_alertas.py.
+try:
+    import admin_alertas
+    app.register_blueprint(admin_alertas.admin_alertas_bp)
+    try:
+        _bit.vigilar('alertas', lambda: admin_alertas.ALERTAS_FILE)
+    except Exception:
+        pass
+    if os.environ.get('ADMIN_ALERTAS_VIGILANTE', '1').split('#', 1)[0].strip() != '0':
+        admin_alertas.iniciar_vigilante()
+except Exception as _e:
+    print(f'[admin_alertas] no cargado: {_e}', flush=True)
+
+# Modos de contingencia con fin automático -- ver admin_contingencia.py.
+try:
+    import admin_contingencia
+    app.register_blueprint(admin_contingencia.admin_contingencia_bp)
+    try:
+        _bit.vigilar('contingencia', lambda: admin_contingencia.CONTINGENCIA_FILE, deshacible=False)
+    except Exception:
+        pass
+    if os.environ.get('ADMIN_MENSAJES_PROGRAMADOR', '1').split('#', 1)[0].strip() != '0':
+        admin_contingencia.iniciar_revision()
+except Exception as _e:
+    print(f'[admin_contingencia] no cargado: {_e}', flush=True)
+
 # Política de privacidad + eliminación de cuenta: GET /privacy, GET/POST /delete-account(/confirmar),
 # POST /api/account/delete. Requiere account_deletion.py + firebase-admin (ya es dependencia del push).
 # Se importa el MÓDULO completo (no solo account_bp): device_registrar_token() de abajo reusa su
@@ -358,6 +414,30 @@ def static_loop():
         except Exception as e:
             log(f'[!] Error con el GTFS estático: {e}')
         time.sleep(STATIC_CHECK_SECONDS)
+
+
+def forzar_gtfs_estatico():
+    """Baja el GTFS estático AHORA (botón del panel /admin/acciones), sin esperar a static_loop.
+       Si no hay liga todavía, la pide a Sonda primero. Devuelve True si regeneró las jornadas."""
+    try:
+        with _state_lock:
+            url = _static_url
+        if not url and partner_config():
+            refresh_rt_url_from_api()
+            with _state_lock:
+                url = _static_url
+        jor = get_jornadas()
+        if not url or not jor:
+            log('[!] GTFS estático forzado: sin liga o sin jornadas')
+            return False
+        resp = requests.get(url, timeout=120)
+        resp.raise_for_status()
+        n = jor.actualizar_estatico(resp.content)
+        log(f'[OK] GTFS estático (forzado desde el panel): {n} rutas')
+        return True
+    except Exception as e:
+        log(f'[!] Error forzando el GTFS estático: {e}')
+        return False
 
 
 def partner_config():
