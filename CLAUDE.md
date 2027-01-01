@@ -100,7 +100,7 @@ de la app; regenerarlo si cambia) + alerta al admin. **Nada se publica sin aprob
 tabla editable). Lo aprobado va a `data/horarios_temporales.json` y se sirve en `/data/horarios_temporales.json`
 (desde ayer CDMX); la app (`HorariosTemporales`) lo aplica en lugar del horario normal SOLO esas fechas y en las rutas
 cuya terminal de salida casa. Llave de IA (opcional): `ANTHROPIC_API_KEY` en `geomb.env` (solo servidor); sin IA ni
-Tesseract el panel sirve para capturar a mano. Dependencias `anthropic`, `Pillow` (requirements). Tests:
+Tesseract el panel sirve para capturar a mano. Dependencia `Pillow` (requirements); `anthropic` solo si se usa la IA (no va en requirements). Tests:
 `test_horarios_aviso.py` (IA simulada), `test_horarios_ocr.py`.
 
 ## Caducidad de afectaciones

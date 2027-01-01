@@ -14,6 +14,8 @@ import tempfile
 import time
 from datetime import datetime
 
+import pytest
+
 os.environ.setdefault("ADMIN_TOKEN", "test-token")
 os.environ["HORARIOS_IA"] = "0"   # sin hilo en segundo plano durante las pruebas
 
@@ -202,7 +204,7 @@ def test_leer_con_ia_arma_la_peticion(monkeypatch):
         def __init__(self, **kw):
             self.beta = type("B", (), {"messages": _Msgs()})()
 
-    import anthropic
+    anthropic = pytest.importorskip("anthropic")   # opcional: no va en requirements
     monkeypatch.setattr(anthropic, "Anthropic", _Cliente)
     out = ha.leer_con_ia(os.path.join(d, "imagenes_avisos", IDENT + ".jpg"), "aviso", pub)
     assert out["servicios"][0]["ult"] == "00:39" and out["_modelo"] == "claude-opus-5-6"
