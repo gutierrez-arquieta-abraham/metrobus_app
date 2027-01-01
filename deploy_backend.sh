@@ -12,8 +12,10 @@
 # =============================================================================
 set -euo pipefail
 
-KEY="/c/Users/abrah/OneDrive/Escritorio/GeoMB/tu-clave.pem"
-HOST="ubuntu@geomb.duckdns.org"
+# Se pueden cambiar sin editar el script, p. ej. para otro servidor (Oracle / AWS de respaldo):
+#   KEY=~/.ssh/oracle.key HOST=ubuntu@IP_DEL_SERVIDOR bash deploy_backend.sh
+KEY="${KEY:-/c/Users/abrah/OneDrive/Escritorio/GeoMB/tu-clave.pem}"
+HOST="${HOST:-ubuntu@geomb.duckdns.org}"
 WEBDIR="/home/ubuntu/metrobus_app"
 FEEDDIR="/opt/geomb-afect"
 TTL_MIN="420"        # ventana "sin novedad" del feed (min): 300-540 = 5-9 h
