@@ -149,3 +149,31 @@ def test_historico_falsos_positivos_y_lugares():
     r = m.parse_post("#MexibusLinea3 , #ampliación debido a caida d árbol caido en av. Arca de Noé, "
                      "se continua con ruta alterna. #MexibusInforma")
     assert r[0]["linea"] == "113" and r[0]["lugar"] == "av. Arca de Noé"
+
+
+def test_extension_de_servicio_es_informativa():
+    # Avisos de extensión de horario: estado informativo, nunca "Sin servicio" aunque digan "cierre".
+    r = m.parse_post("#MexibusLinea1 Por fin de año se extiende el horario de servicio hasta las 02:00 h; "
+                     "el cierre de estaciones será a la 01:30. #MexibusInforma")
+    assert [(a["linea"], a["estado"]) for a in r] == [("101", "Horario extendido")]
+    # "ampliación del horario" en L3 es la troncal L3, no el ramal L3A
+    r = m.parse_post("#MexibusLinea3 Ampliación del horario de servicio por el partido. #MexibusInforma")
+    assert [(a["linea"], a["estado"]) for a in r] == [("103", "Horario extendido")]
+    # el ramal sigue igual
+    r = m.parse_post("#MexibusLinea3 #ampliación debido a choque se suspende el servicio. #MexibusInforma")
+    assert [(a["linea"], a["estado"]) for a in r] == [("113", "Sin servicio")]
+    r = m.parse_post("#MexibusLinea4 Horario especial por día festivo: de 6:00 a 22:00 h.")
+    assert [(a["linea"], a["estado"]) for a in r] == [("104", "Horario especial")]
+
+
+def test_extension_no_tapa_afectacion_y_dura_pasada_medianoche():
+    from datetime import datetime, timezone, timedelta
+    ahora = datetime.now(timezone.utc)
+    posts = [
+        {"created_time": ahora - timedelta(minutes=5), "linea_feed": None,
+         "message": "#MexibusLinea2 se extiende el horario de servicio hasta las 01:00 h"},
+        {"created_time": ahora - timedelta(minutes=30), "linea_feed": None,
+         "message": "#MexibusLinea2, debido a inundación en Tultitlán, se suspende el servicio."},
+    ]
+    est = {(a["linea"], a["estado"]) for a in m.computar_estado(posts)}
+    assert est == {(102, "Horario extendido"), (102, "Sin servicio")}
