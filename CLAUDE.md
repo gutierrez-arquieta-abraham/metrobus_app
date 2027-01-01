@@ -18,6 +18,14 @@ desde ene-2027. El **EC2 de AWS** (IP 78.14.99.249) queda como **respaldo**: mis
   empuja por FCM (topic `afectaciones`) **y escribe `metrobus_app/data/afect_metrobus.json`** (estado persistente para el panel).
 - **`mexibus-afectaciones.service`** → `mexibus_afectaciones.py` en `/opt/geomb-afect`. Sondea 3 feeds RSS.app de SITRAMYTEM →
   FCM + escribe `data/afectaciones_mexibus.json`. poll 60 s. Regla: `#ampliación` + línea 3 ⇒ **L3A (113)**.
+  **Avisos informativos** (no bloquean ruteo ni tapan una afectación real): `Horario extendido`, `Horario reducido`,
+  `Horario especial` (incl. «Te compartimos los horarios de servicio…»), `Modificaciones programadas`. Vigencia por las
+  FECHAS del texto (se publican días antes), hasta las 04:00 del día siguiente a la última; sin fechas, 12 h. Sin línea
+  («#Mexibús y #Mexicable», cuenta de Mexicable) ⇒ todas las líneas del sistema, **un solo push** (`general`).
+  **Imagen adjunta** (media:content de X o Facebook): se descarga UNA vez a `AFECT_IMG_DIR` (default
+  `data/imagenes_avisos/`, junto a `AFECT_MXB_OUT`) y sale como `"imagen": "/data/imagen_aviso/<sha1>.jpg"` (la sirve
+  `app.py`; la app nunca pide a X/Facebook). `RSS_URL_METROBUS` (en `/opt/geomb-afect/.env`): feeds de Metrobús, de los
+  que solo se toman avisos informativos (lo demás ya lo da el estado oficial de `push_metrobus`).
 
 nginx (Certbot/Let's Encrypt) termina el TLS y hace proxy a gunicorn. `firebase.json` y llaves viven **solo en el servidor** (Oracle / EC2).
 

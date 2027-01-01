@@ -94,6 +94,14 @@ MAX_POST_AGE_MIN = _int_env("MXB_AFECT_MAX_AGE", 90)
 DRY_RUN          = os.getenv("MXB_AFECT_DRYRUN", "0").split("#", 1)[0].strip() == "1"
 # Estado actual (para el panel de la app): JSON que sirve tu FastAPI en /data/.
 AFECT_MXB_OUT    = os.getenv("AFECT_MXB_OUT", "").split("#", 1)[0].strip()
+# Feeds RSS de METROBÚS (p. ej. la página de Facebook, separados por coma). De ahí solo se toman
+# avisos INFORMATIVOS (horarios, extensiones, modificaciones programadas): las afectaciones en
+# vivo de Metrobús ya las da push_metrobus (estado oficial), así no se duplican.
+RSS_URL_METROBUS = os.getenv("RSS_URL_METROBUS", "").split("#", 1)[0].strip()
+# Imágenes de los avisos (las ligas de Facebook caducan): se guardan aquí y se sirven en
+# /data/imagen_aviso/<sha1>.jpg (app.py). Por defecto junto a AFECT_MXB_OUT.
+AFECT_IMG_DIR    = os.getenv("AFECT_IMG_DIR", "").split("#", 1)[0].strip() or (
+    os.path.join(os.path.dirname(AFECT_MXB_OUT), "imagenes_avisos") if AFECT_MXB_OUT else "")
 MXB_ESTADO_TTL   = _int_env("MXB_ESTADO_TTL", 420)   # min. que dura un aviso sin novedad (def. 7 h; usa 300–540 = 5–9 h)
 
 # ---------------------------------------------------------------- normalización de texto
@@ -200,7 +208,20 @@ _EXTENSION = (r"horario\s+extendido|servicio\s+extendido|extension\s+(?:del?\s+)
               r"\s+(?:el\s+|su\s+|nuestro\s+)?(?:horario|servicio)"
               r"|ampliacion\s+(?:del?\s+)?horario|horario\s+ampliado|servicio\s+ampliado")
 _HORARIO_ESPECIAL = r"horario\s+especial"
-ESTADOS_INFORMATIVOS = ("Horario extendido", "Horario especial")
+_HORARIO_REDUCIDO = r"horario\s+reducido|(?:reduce|reducimos|reduciremos)\s+(?:el\s+|su\s+|nuestro\s+)?horario"
+# "Te compartimos los horarios de servicio para el 31 de diciembre…" (los horarios vienen en la
+# imagen): solo si el texto no trae ningún incidente (ver estado_de, va al final).
+_HORARIOS_DE_SERVICIO = r"horarios?\s+de\s+servicio|conoce\s+(?:los|el)\s+horarios?"
+# "El jueves 31 de diciembre el servicio de línea 7 tendrá modificaciones por eventos programados"
+_MODIFICACIONES = (r"(?:tendra|tendran|habra|presentara|presentaran)\s+modificacion"
+                   r"|modificaciones\s+(?:en\s+el\s+servicio|al\s+servicio|por\s+eventos?)|servicio\s+modificado")
+ESTADOS_INFORMATIVOS = ("Horario extendido", "Horario especial", "Horario reducido", "Modificaciones programadas")
+LINEAS_METROBUS = {n: f"L{n}" for n in range(1, 8)}
+# Todas las líneas de cada sistema (para avisos generales sin línea: "#Mexibús y #Mexicable").
+LINEAS_MEXIBUS = {101: "L1", 102: "L2", 103: "L3", 104: "L4", 111: "L1A", 112: "L2A", 113: "L3A"}
+LINEAS_MEXICABLE = {201: "MXC L1", 202: "MXC L2"}
+_MESES = {"enero": 1, "febrero": 2, "marzo": 3, "abril": 4, "mayo": 5, "junio": 6, "julio": 7,
+          "agosto": 8, "septiembre": 9, "setiembre": 9, "octubre": 10, "noviembre": 11, "diciembre": 12}
 
 
 def es_informativo(estado: str) -> bool:
@@ -236,6 +257,8 @@ def lineas_en_texto(tn: str):
 def estado_de(tn: str) -> str:
     if re.search(_EXTENSION, tn):
         return "Horario extendido"      # informativo: va antes que "cierre"/"se cierra"
+    if re.search(_HORARIO_REDUCIDO, tn):
+        return "Horario reducido"
     if re.search(_HORARIO_ESPECIAL, tn):
         return "Horario especial"
     if re.search(r"restablec|reanud|normaliz|opera con normalidad|se libera el paso|libera la circulacion|circulacion liberada", tn):
@@ -256,7 +279,51 @@ def estado_de(tn: str) -> str:
     # el texto sea bien específico: estaciones puntuales sin servicio (la línea sigue en el resto).
     if re.search(r"estacion(es)? cerrad|cerrad|no (?:hay|se tiene) servicio en", tn):
         return "Estación cerrada"
+    if re.search(_MODIFICACIONES, tn):
+        return "Modificaciones programadas"
+    if re.search(_HORARIOS_DE_SERVICIO, tn):
+        return "Horario especial"       # horarios publicados (p. ej. en la imagen del post)
     return "Afectación en el servicio"
+
+
+def vigencia_informativo(texto: str, publicado):
+    """Epoch hasta el que vale un aviso de horario. Estos avisos se publican DÍAS ANTES ("este
+    próximo jueves #31deDiciembre y viernes #1deEnero…"): vale hasta las 04:00 del día siguiente
+    a la ÚLTIMA fecha que mencione (la extensión pasa la medianoche), con tope de 14 días. Sin
+    fechas: 12 h desde la publicación, y a lo más las 04:00 del día siguiente."""
+    from datetime import timedelta
+    try:
+        from zoneinfo import ZoneInfo
+        tz = ZoneInfo("America/Mexico_City")
+    except Exception:
+        tz = timezone(timedelta(hours=-6))
+    pub = publicado.astimezone(tz)
+    tn = _norm(texto).replace("#", " ")
+    # "31 de diciembre", "31dediciembre", "1 de enero"; y "jueves 24 y viernes 25 de diciembre"
+    # (el día suelto toma el mes que le sigue).
+    mes_rx = "|".join(_MESES)
+    # Si alguna fecha trae día de la semana, solo cuentan esas: en "lunes #17deNoviembre …
+    # #20deNoviembre" el 20 es el nombre de la fiesta, no un día de servicio.
+    fechas = []
+    for m in re.finditer(r"(?:lunes|martes|miercoles|jueves|viernes|sabado|domingo)\s*(\d{1,2})(?!\d)", tn):
+        sig = re.search(r"(" + mes_rx + r")\b", tn[m.end():])
+        fechas.append((int(m.group(1)), _MESES[sig.group(1)] if sig else pub.month))
+    if not fechas:
+        for m in re.finditer(r"(?<!\d)(\d{1,2})\s*(?:de\s*)?(" + mes_rx + r")\b", tn):
+            fechas.append((int(m.group(1)), _MESES[m.group(2)]))
+    fin = None
+    for dia, mes in fechas:
+        anio = pub.year + (1 if mes < pub.month - 6 else 0)    # dic -> ene del año siguiente
+        try:
+            d = datetime(anio, mes, dia, 23, 59, tzinfo=tz)
+        except ValueError:
+            continue
+        if d < pub - timedelta(days=1) or d > pub + timedelta(days=14):
+            continue      # fecha pasada o absurda: no cuenta
+        fin = d if fin is None or d > fin else fin
+    if fin is None:
+        return min(publicado.timestamp() + 12 * 3600, _fin_del_dia_local(publicado.timestamp()) + 4 * 3600 + 60)
+    return fin.timestamp() + 4 * 3600 + 60
 
 # ------------------------------------------------------------------- lugar (zona/estación)
 # Antes el corte era solo por [,.;\n] con un tope duro de 35 caracteres: si la coma quedaba más
@@ -317,7 +384,33 @@ def segmentos_circuito(texto: str):
     return segs
 
 # --------------------------------------------------------------------- parser de un post
-def parse_post(texto: str, linea_feed=None):
+def parse_post_metrobus(texto: str, imagen=None):
+    """Post de un feed de METROBÚS: solo avisos informativos (ver RSS_URL_METROBUS)."""
+    tn = _norm(texto)
+    estado = estado_de(tn)
+    if not es_informativo(estado):
+        return []
+    lineas = {int(n): f"L{n}" for n in re.findall(r"\b(?:linea|lineas|l)\s*([1-7])\b", tn)}
+    # "líneas 1, 2 y 7"
+    for grupo in re.findall(r"\blineas?\s+((?:[1-7]\s*(?:,|y|e)\s*)+[1-7])\b", tn):
+        lineas.update({int(n): f"L{n}" for n in re.findall(r"[1-7]", grupo)})
+    general = not lineas
+    if general:
+        lineas = dict(LINEAS_METROBUS)      # "horarios de servicio de Metrobús": todas
+    out = [{"tipo": "afectacion", "linea": str(cod), "etiqueta": lab, "estado": estado,
+            "lugar": lugar_de(texto), "info": info_de(texto), "circuito": []}
+           for cod, lab in sorted(lineas.items())]
+    for a in out:
+        if general:
+            a["general"] = True
+        if imagen:
+            a["imagen"] = imagen
+    return out
+
+
+def parse_post(texto: str, linea_feed=None, imagen=None, sistema=None):
+    if sistema == "metrobus":
+        return parse_post_metrobus(texto, imagen)
     """linea_feed: código de línea por defecto del feed de origen (ver RSS_URL_LINEAS), o None
     para feeds genéricos. Con default, un post sin ninguna mención textual de Mexibús/línea
     (normal en las cuentas por línea) NO se descarta: se asume esa línea."""
@@ -329,11 +422,20 @@ def parse_post(texto: str, linea_feed=None):
                                                          "servicio electrico", "servicioelectrico")):
         return []
     lineas = lineas_en_texto(tn)
+    estado = estado_de(tn)
+    general = False
+    if not lineas and es_informativo(estado):
+        # Aviso general de horario ("#Mexicable y #Mexibús", o la cuenta de Mexicable sin decir
+        # línea): va a TODAS las líneas del sistema. Se empuja UNA sola vez (ver procesar_una_vez).
+        if "mexibus" in tn:
+            lineas.update(LINEAS_MEXIBUS)
+        if "mexicable" in tn or (linea_feed and 200 < linea_feed < 300):
+            lineas.update(LINEAS_MEXICABLE)
+        general = bool(lineas)
     if not lineas:
         if linea_feed is None:
             return []
         lineas = {linea_feed: _ETIQUETAS_COD.get(linea_feed, "L" + str(linea_feed))}
-    estado = estado_de(tn)
     # Publicaciones promocionales/informativas (aniversarios, Santa en una estación, …): si el estado
     # quedó en el genérico y el texto no habla de ningún incidente, no es afectación.
     if estado == "Afectación en el servicio" and not re.search(_INCIDENTE, tn):
@@ -341,9 +443,15 @@ def parse_post(texto: str, linea_feed=None):
     lugar  = lugar_de(texto)
     info   = info_de(texto)
     circ   = segmentos_circuito(texto)
-    return [{"tipo": "afectacion", "linea": str(cod), "etiqueta": lab,
-             "estado": estado, "lugar": lugar, "info": info, "circuito": circ}
-            for cod, lab in lineas.items()]
+    out = [{"tipo": "afectacion", "linea": str(cod), "etiqueta": lab,
+            "estado": estado, "lugar": lugar, "info": info, "circuito": circ}
+           for cod, lab in lineas.items()]
+    for a in out:
+        if general:
+            a["general"] = True
+        if imagen and es_informativo(estado):
+            a["imagen"] = imagen        # los horarios suelen venir SOLO en la imagen del post
+    return out
 
 # ------------------------------------------------------------------------ FUENTES DE POSTS
 def fetch_posts():
@@ -370,12 +478,77 @@ def _resolver_linea_feed(v: str) -> Optional[int]:
     raise ValueError(f"RSS_URL_LINEAS: etiqueta de línea desconocida {v!r}")
 
 # --- RSS (RSS.app u otro puente de la cuenta de X/FB) -------------------------------------
+_MRSS = "{http://search.yahoo.com/mrss/}"
+
+
+def imagen_de_item(item):
+    """Primera imagen ADJUNTA del post (media:content de RSS.app). Solo fotos de X
+    (pbs.twimg.com/media/…): las miniaturas de video (amplify_video_thumb) no traen horarios."""
+    for mc in item.iter(_MRSS + "content"):
+        url = (mc.get("url") or "").strip()
+        if (mc.get("medium") or "image") != "image":
+            continue
+        if re.match(r"^https://pbs\.twimg\.com/media/[\w\-]+\.(?:jpg|jpeg|png)(?:\?[\w=&]*)?$", url):
+            return url
+        # Facebook: foto del post en scontent-*.fbcdn.net (la liga caduca: se guarda al detectarla)
+        if re.match(r"^https://scontent[\w.\-]*\.fbcdn\.net/v/[^\s\"'<>]+$", url):
+            return url
+    return None
+
+
+def guardar_imagen(url):
+    """Descarga UNA vez la imagen del aviso a AFECT_IMG_DIR y devuelve la ruta pública
+    (/data/imagen_aviso/<sha1>.jpg), o None. Nombre = sha1 de la liga SIN parámetros (las de
+    Facebook cambian de firma pero no de ruta). Borra las de más de 30 días."""
+    if not url or not AFECT_IMG_DIR:
+        return None
+    import hashlib
+    nombre = hashlib.sha1(url.split("?", 1)[0].encode()).hexdigest() + ".jpg"
+    ruta = os.path.join(AFECT_IMG_DIR, nombre)
+    if not os.path.exists(ruta):
+        try:
+            import requests
+            r = requests.get(url, timeout=15, stream=True)
+            r.raise_for_status()
+            if not (r.headers.get("Content-Type") or "").startswith("image/"):
+                return None
+            datos = r.raw.read(4 * 1024 * 1024 + 1, decode_content=True)
+            if len(datos) > 4 * 1024 * 1024 or datos[:3] not in (b"\xff\xd8\xff", b"\x89PN"):
+                return None          # solo JPEG/PNG de hasta 4 MB
+            os.makedirs(AFECT_IMG_DIR, exist_ok=True)
+            with open(ruta + ".tmp", "wb") as f:
+                f.write(datos)
+            os.replace(ruta + ".tmp", ruta)
+            limite = time.time() - 30 * 86400
+            for n in os.listdir(AFECT_IMG_DIR):
+                p = os.path.join(AFECT_IMG_DIR, n)
+                if os.path.getmtime(p) < limite:
+                    os.remove(p)
+        except Exception as e:
+            print("[warn] imagen del aviso:", e)
+            return None
+    return "/data/imagen_aviso/" + nombre
+
+
+def _con_imagen_local(avisos):
+    """Cambia la liga externa de la imagen por la copia guardada en nuestro servidor."""
+    for a in avisos:
+        if a.get("imagen"):
+            local = guardar_imagen(a["imagen"])
+            if local:
+                a["imagen"] = local
+            else:
+                a.pop("imagen")
+    return avisos
+
+
 def fetch_posts_rss():
     """Lee uno o VARIOS feeds RSS (RSS_URL separados por coma) y usa el título como texto."""
     import requests, xml.etree.ElementTree as ET
     from email.utils import parsedate_to_datetime
     urls = [u.strip() for u in RSS_URL.split(",") if u.strip()]
-    if not urls:
+    urls_mb = [u.strip() for u in RSS_URL_METROBUS.split(",") if u.strip()]
+    if not urls and not urls_mb:
         raise RuntimeError("Falta RSS_URL")
     # Línea por defecto de cada feed, por POSICIÓN (mismo orden que RSS_URL); "" o falta = None.
     lineas_raw = RSS_URL_LINEAS.split(",")
@@ -384,7 +557,8 @@ def fetch_posts_rss():
         v = lineas_raw[i].strip() if i < len(lineas_raw) else ""
         lineas_feed.append(_resolver_linea_feed(v))
     out = []
-    for url, linea_feed in zip(urls, lineas_feed):
+    fuentes = [(u, lf, None) for u, lf in zip(urls, lineas_feed)] + [(u, None, "metrobus") for u in urls_mb]
+    for url, linea_feed, sistema in fuentes:
         try:
             r = requests.get(url, timeout=20); r.raise_for_status()
             root = ET.fromstring(r.content)
@@ -413,7 +587,8 @@ def fetch_posts_rss():
             if dt.tzinfo is None: dt = dt.replace(tzinfo=timezone.utc)
             # id estable = guid o link (evita reprocesar el mismo post entre feeds/rondas)
             out.append({"id": item.findtext("guid") or item.findtext("link") or titulo,
-                        "message": texto, "created_time": dt, "linea_feed": linea_feed})
+                        "message": texto, "created_time": dt, "linea_feed": linea_feed,
+                        "imagen": imagen_de_item(item), "sistema": sistema})
     return out
 
 # --- X (Twitter) API v2 ------------------------------------------------------------------
@@ -525,6 +700,10 @@ def feed_activo():
 def enviar_fcm(a):
     data = {"tipo": "afectacion", "linea": a["linea"],
             "estado": a["estado"], "lugar": a["lugar"], "info": a["info"]}
+    if a.get("imagen"):
+        data["imagen"] = a["imagen"]
+    if a.get("general"):
+        data["general"] = ",".join(a.get("lineas") or [a["linea"]])
     if not feed_activo():
         print("  [apagado en el panel] sin push →", json.dumps(data, ensure_ascii=False)); return
     if DRY_RUN:
@@ -557,12 +736,13 @@ def computar_estado(posts):
     for post in sorted(posts, key=lambda p: p["created_time"], reverse=True):
         edad_min = (ahora - post["created_time"]).total_seconds() / 60
         ts = post["created_time"].timestamp()
-        for a in parse_post(post["message"], post.get("linea_feed")):
+        for a in parse_post(post["message"], post.get("linea_feed"), post.get("imagen"), post.get("sistema")):
             if es_informativo(a["estado"]):
-                # La extensión suele correr pasada la medianoche: vale hasta 12 h y a lo más
-                # las 04:00 CDMX del día siguiente (no el tope de las 23:59 de las afectaciones).
-                if edad_min <= 12 * 60 and ahora.timestamp() <= _fin_del_dia_local(ts) + 4 * 3600 + 60:
-                    informativo.setdefault(a["linea"], a)
+                # Vigencia por las FECHAS que menciona (se publican días antes) o 12 h; nunca
+                # el tope de las 23:59 de las afectaciones (la extensión pasa la medianoche).
+                if ahora.timestamp() <= vigencia_informativo(post["message"], post["created_time"]) \
+                        and a["linea"] not in informativo:
+                    informativo[a["linea"]] = _con_imagen_local([a])[0]
                 continue
             if edad_min > MXB_ESTADO_TTL:
                 continue
@@ -574,7 +754,10 @@ def computar_estado(posts):
     # el aviso informativo va APARTE: no tapa ni lo tapa una afectación real de la línea
     # (app.py junta las dos en una fila con "partes").
     for ln, a in informativo.items():
-        out.append({"linea": int(ln), "estado": a["estado"], "lugar": a["lugar"], "info": a["info"]})
+        e = {"linea": int(ln), "estado": a["estado"], "lugar": a["lugar"], "info": a["info"]}
+        if a.get("imagen"):
+            e["imagen"] = a["imagen"]
+        out.append(e)
     for ln, a in reciente.items():
         if "restablec" in a["estado"].lower():
             continue   # su última noticia es que se reanudó → no está afectada
@@ -612,7 +795,14 @@ def procesar_una_vez():
     for post in sorted(posts, key=lambda p: p["created_time"]):
         if (ahora - post["created_time"]).total_seconds() / 60 > MAX_POST_AGE_MIN:
             continue
-        for a in parse_post(post["message"], post.get("linea_feed")):
+        avisos = parse_post(post["message"], post.get("linea_feed"), post.get("imagen"), post.get("sistema"))
+        _con_imagen_local(avisos)
+        generales = [a for a in avisos if a.get("general")]
+        if generales:
+            # Aviso general (todas las líneas de Mexibús y/o Mexicable): UN solo push, no uno por línea.
+            g = dict(generales[0], lineas=[a["linea"] for a in generales])
+            avisos = [a for a in avisos if not a.get("general")] + [g]
+        for a in avisos:
             # Dedup POR PUBLICACIÓN + línea: cada post se empuja UNA sola vez (incl. "restablecido").
             k = str(post.get("id")) + "|" + a["linea"]
             if k in vistos:

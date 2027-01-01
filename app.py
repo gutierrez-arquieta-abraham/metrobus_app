@@ -60,7 +60,7 @@ import threading
 import time
 from datetime import datetime
 import requests
-from flask import Flask, Response, request, send_from_directory
+from flask import Flask, Response, abort, request, send_from_directory
 from google.transit import gtfs_realtime_pb2
 
 # --- Push (FCM) opcional: no rompe el servidor si falta la dependencia/credencial ---
@@ -781,6 +781,22 @@ def _unicos(vals):
     return out
 
 
+# Imágenes de los avisos (tablas de horarios que Mexibús/Mexicable/Metrobús publican solo en la
+# foto). Las guarda mexibus_afectaciones.py al detectar el aviso (las ligas de Facebook caducan);
+# la app las pide AQUÍ, nunca a X ni a Facebook (la IP del usuario no le llega a terceros).
+AFECT_IMG_DIR = (os.environ.get('AFECT_IMG_DIR', '').split('#', 1)[0].strip()
+                 or os.path.join(os.path.dirname(FEED_AFECT), 'imagenes_avisos'))
+
+
+@app.route('/data/imagen_aviso/<nombre>')
+def imagen_aviso(nombre):
+    if not re.fullmatch(r'[0-9a-f]{40}\.jpg', nombre or ''):
+        abort(404)
+    r = send_from_directory(AFECT_IMG_DIR, nombre, max_age=7 * 86400)
+    r.headers['X-Content-Type-Options'] = 'nosniff'
+    return r
+
+
 @app.route('/data/afectaciones_mexibus.json')
 def afectaciones_mxb():
     """Panel de afectaciones = feed + overrides manuales (los manuales ganan mientras no
@@ -821,8 +837,12 @@ def afectaciones_mxb():
              'info': ' · '.join(_unicos([i.get('info', '') for i in items])),
              # las afectaciones por separado: la app pinta una tarjeta por cada una (la fila
              # combinada queda para clientes viejos y para la tabla/bloqueo de ruteo)
-             'partes': [{'estado': i.get('estado', ''), 'lugar': i.get('lugar', ''),
-                         'info': i.get('info', '')} for i in items]}
+             'partes': [dict({'estado': i.get('estado', ''), 'lugar': i.get('lugar', ''),
+                               'info': i.get('info', '')}, **({'imagen': i['imagen']} if i.get('imagen') else {}))
+                        for i in items]}
+        imgs = [i['imagen'] for i in items if i.get('imagen')]
+        if imgs:
+            e['imagen'] = imgs[0]
         if circ:
             e['circuito'] = circ
         combinado[ln] = e
