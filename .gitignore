@@ -45,3 +45,4 @@ data/*.tmp
 data/jornadas.json
 data/servicio.json
 data/servicio_llave
+data/mensajes.json

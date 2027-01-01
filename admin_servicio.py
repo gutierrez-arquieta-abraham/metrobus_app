@@ -6,7 +6,7 @@
 #
 # DESCRIPCIÓN:
 #
-# Dos interruptores del panel admin (mismo mTLS que /admin/afectacion):
+# Interruptores del panel admin (mismo mTLS que /admin/afectacion):
 #   1. Ubicaciones de las unidades: apagado, GET /data/vehicles.json responde
 #      una lista vacía ("[]"); la app y la web muestran el mapa sin unidades.
 #      Las afectaciones y el resto de /data/* siguen igual.
@@ -14,6 +14,13 @@
 #      un aviso de mantenimiento en vez del mapa. El admin puede seguir viéndolo:
 #      GET /admin/servicio/ver-web (con el certificado, en :8443) deja una
 #      cookie firmada y lo manda a https://geomb.duckdns.org/.
+#   3. Voz nueva: apagado, /api/tts solo sirve frases ya guardadas o importadas
+#      (no sintetiza ni cobra Fish/Polly); las que faltan responden 503.
+#   4. Feed de afectaciones Mexibús: apagado, mexibus_afectaciones.py no manda
+#      push y el panel /data/afectaciones_mexibus.json no muestra ese feed
+#      (Metrobús y avisos manuales siguen).
+#   5. Didit (verificación de identidad): apagado, /api/didit/* responde 503.
+#      Solo aplica si el servidor lo tiene habilitado (DIDIT_ENABLED=1).
 #
 # Estado en data/servicio.json (fuera de git). La llave de la cookie se genera
 # sola la primera vez en data/servicio_llave (fuera de git, permisos 600).
@@ -22,7 +29,9 @@
 # ============================================================
 """
   GET  /admin/servicio            -> panel con los dos interruptores.
-  POST /admin/servicio/guardar    -> {"unidades": bool, "web_soporte": bool, "mensaje": str}
+  POST /admin/servicio/guardar    -> {"unidades": bool, "web_soporte": bool, "mensaje": str,
+                                      "voz_nueva": bool, "feed_mexibus": bool, "didit": bool}
+                                     (los tres últimos son opcionales: si faltan, se conservan)
   GET  /admin/servicio/ver-web    -> cookie de vista previa (12 h) + redirección a la web.
 """
 
@@ -49,25 +58,40 @@ WEB_PUBLICA = os.environ.get("WEB_PUBLICA_URL", "https://geomb.duckdns.org/").st
 COOKIE = "geomb_soporte"
 COOKIE_DUR_S = 12 * 3600
 MENSAJE_MAX = 300
-_DEFECTO = {"unidades": True, "web_soporte": False, "mensaje": ""}
+_DEFECTO = {"unidades": True, "web_soporte": False, "mensaje": "",
+            "voz_nueva": True, "feed_mexibus": True, "didit": True}
+# Interruptores que están ENCENDIDOS salvo que el archivo diga false explícitamente.
+_ENCENDIDOS_POR_DEFECTO = ("unidades", "voz_nueva", "feed_mexibus", "didit")
 
 
 def estado():
-    """{"unidades": bool, "web_soporte": bool, "mensaje": str}. Archivo ausente o inválido → todo abierto."""
+    """Estado de los interruptores. Archivo ausente o inválido → todo abierto."""
     try:
         with open(SERVICIO_FILE, encoding="utf-8") as f:
             d = json.load(f)
-        return {
-            "unidades": d.get("unidades", True) is not False,
-            "web_soporte": d.get("web_soporte", False) is True,
-            "mensaje": str(d.get("mensaje") or "")[:MENSAJE_MAX],
-        }
+        e = {k: d.get(k, True) is not False for k in _ENCENDIDOS_POR_DEFECTO}
+        e["web_soporte"] = d.get("web_soporte", False) is True
+        e["mensaje"] = str(d.get("mensaje") or "")[:MENSAJE_MAX]
+        e["actualizado"] = d.get("actualizado")
+        return e
     except Exception:
         return dict(_DEFECTO)
 
 
 def unidades_activas():
     return estado()["unidades"]
+
+
+def voz_nueva_activa():
+    return estado()["voz_nueva"]
+
+
+def feed_mexibus_activo():
+    return estado()["feed_mexibus"]
+
+
+def didit_activo():
+    return estado()["didit"]
 
 
 def _guardar(nuevo):
@@ -141,6 +165,12 @@ def form():
     h = (_HTML_TPL
          .replace("__UNIDADES__", "checked" if e["unidades"] else "")
          .replace("__SOPORTE__", "checked" if e["web_soporte"] else "")
+         .replace("__VOZ__", "checked" if e["voz_nueva"] else "")
+         .replace("__FEEDMXB__", "checked" if e["feed_mexibus"] else "")
+         .replace("__DIDIT__", "checked" if e["didit"] else "")
+         .replace("__DIDIT_NOTA__", "" if os.environ.get("DIDIT_ENABLED", "").strip() == "1"
+                  else " <b>Hoy está desactivado en la configuración del servidor (DIDIT_ENABLED), así que este "
+                       "interruptor no tiene efecto.</b>")
          .replace("__MENSAJE__", html.escape(e["mensaje"], quote=True)))
     return Response(h, mimetype="text/html")
 
@@ -152,11 +182,17 @@ def guardar():
     body = request.get_json(silent=True) or {}
     if not isinstance(body.get("unidades"), bool) or not isinstance(body.get("web_soporte"), bool):
         return {"ok": False, "error": "datos inválidos"}, 400
+    actual = estado()
     nuevo = {
         "unidades": body["unidades"],
         "web_soporte": body["web_soporte"],
         "mensaje": str(body.get("mensaje") or "").strip()[:MENSAJE_MAX],
     }
+    for k in ("voz_nueva", "feed_mexibus", "didit"):
+        v = body.get(k, actual[k])
+        if not isinstance(v, bool):
+            return {"ok": False, "error": "datos inválidos"}, 400
+        nuevo[k] = v
     _guardar(nuevo)
     return dict(nuevo, ok=True)
 
@@ -219,6 +255,7 @@ _HTML_TPL = """<!doctype html><html lang="es"><head>
  .ok{background:#123d1a;color:#9be7a6}.err{background:#3d1212;color:#e79b9b}
  .hint{font-size:12px;color:#888;margin-top:2px}
 </style></head><body>
+<p><a href="/admin/" style="color:#bbb">← Panel</a></p>
 <h1>Servicio</h1>
 
 <label>Token de admin (opcional, con certificado no hace falta)</label>
@@ -233,6 +270,20 @@ unidades. Las afectaciones siguen funcionando.</span></span>
 <span class="hint">Encendido: quien abre geomb.duckdns.org ve un aviso de mantenimiento en vez del mapa.
 La app, los datos, /privacy, /terms y /delete-account siguen igual.</span></span>
 <input id="soporte" type="checkbox" __SOPORTE__></div>
+
+<div class="sw"><span><b>Voz nueva</b>
+<span class="hint">Apagado: la voz solo usa las frases ya guardadas o importadas; no se sintetiza nada nuevo
+(no se paga Fish/Polly). Las frases que falten no suenan con la voz del servidor.</span></span>
+<input id="voz" type="checkbox" __VOZ__></div>
+
+<div class="sw"><span><b>Feed de afectaciones Mexibús</b>
+<span class="hint">Apagado: no se mandan notificaciones del feed de Mexibús y el panel de afectaciones no lo muestra.
+El estado de Metrobús y los avisos manuales siguen.</span></span>
+<input id="feedmxb" type="checkbox" __FEEDMXB__></div>
+
+<div class="sw"><span><b>Didit (verificación de identidad)</b>
+<span class="hint">Apagado: /api/didit responde 503 y no se crean sesiones.__DIDIT_NOTA__</span></span>
+<input id="didit" type="checkbox" __DIDIT__></div>
 
 <label>Mensaje para el aviso de la web (opcional)</label>
 <input id="mensaje" type="text" maxlength="300" value="__MENSAJE__" placeholder="p. ej. Volvemos hoy a las 20:00">
@@ -251,11 +302,15 @@ La app, los datos, /privacy, /terms y /delete-account siguen igual.</span></span
     'X-Admin-Token': tk.value}, body: JSON.stringify({
       unidades: document.getElementById('unidades').checked,
       web_soporte: document.getElementById('soporte').checked,
+      voz_nueva: document.getElementById('voz').checked,
+      feed_mexibus: document.getElementById('feedmxb').checked,
+      didit: document.getElementById('didit').checked,
       mensaje: document.getElementById('mensaje').value})})
    .then(function(r){ return r.json().then(function(j){ return {s:r.status, j:j}; }); })
    .then(function(x){
     if (x.j.ok) { m.className = 'ok'; m.textContent = '✅ Guardado: unidades ' + (x.j.unidades ? 'encendidas' : 'APAGADAS') +
-      ' · web ' + (x.j.web_soporte ? 'EN SOPORTE' : 'abierta'); }
+      ' · web ' + (x.j.web_soporte ? 'EN SOPORTE' : 'abierta') + ' · voz nueva ' + (x.j.voz_nueva ? 'sí' : 'NO') +
+      ' · feed Mexibús ' + (x.j.feed_mexibus ? 'sí' : 'NO') + ' · Didit ' + (x.j.didit ? 'sí' : 'NO'); }
     else { m.className = 'err'; m.textContent = '⚠ ' + (x.j.error || ('error ' + x.s)); }
    })
    .catch(function(e){ m.className = 'err'; m.textContent = '⚠ ' + e; });

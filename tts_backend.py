@@ -261,16 +261,31 @@ def _desde_importados(texto, voz):
     return destino
 
 
+class VozNuevaApagada(Exception):
+    """La frase no está guardada y el panel (/admin/servicio) apagó la síntesis de frases nuevas."""
+
+
+def _voz_nueva_activa():
+    try:
+        import admin_servicio
+        return admin_servicio.voz_nueva_activa()
+    except Exception:
+        return True   # sin el panel: como siempre
+
+
 def _obtener(texto, voz):
     """Ruta del mp3 normalizado de (voz, texto). Si falta: lo toma de los audios importados, o
     normaliza el crudo cacheado o, si tampoco hay crudo, sintetiza UNA vez. Sin ffmpeg, sirve el
-    crudo. Lanza la excepción del motor si falla."""
+    crudo. Lanza la excepción del motor si falla, o VozNuevaApagada si la síntesis está apagada."""
     listo = _ruta_en_cache(texto, voz)
     if listo:
         return listo
     importado = _desde_importados(texto, voz)
     if importado:
         return importado
+    crudo_guardado = os.path.join(CACHE_DIR, _clave(texto, voz) + ".mp3")
+    if not (os.path.exists(crudo_guardado) and os.path.getsize(crudo_guardado) > 0) and not _voz_nueva_activa():
+        raise VozNuevaApagada()
     crudo = _obtener_crudo(texto, voz)
     destino = _ruta_normalizada(texto, voz)
     if not _normalizar(crudo, destino):
@@ -314,6 +329,10 @@ def tts():
         texto = texto[:800]
     try:
         path = _obtener(texto, voz)
+    except VozNuevaApagada:
+        # 503 (no 502): la app usa su voz de respaldo de Android, igual que sin servidor.
+        return Response("voz nueva apagada", status=503, mimetype="text/plain",
+                        headers={"Retry-After": "3600", "Cache-Control": "no-store"})
     except Exception as e:
         motor = "Fish Audio" if FISH_AUDIO_VOICES.get(voz) else "Polly"
         print(f"[tts] {motor} error: {e}", flush=True)
