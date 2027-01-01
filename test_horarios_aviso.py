@@ -67,13 +67,32 @@ def test_candidatos_solo_avisos_de_horario_con_imagen(monkeypatch):
     assert sorted(c[IDENT]["lineas"]) == [101, 102, 201]
 
 
-def test_sin_llave_queda_sin_llave_y_no_llama(monkeypatch):
+def test_sin_llave_ni_tesseract_queda_sin_lector_y_no_llama(monkeypatch):
     _preparar(monkeypatch, con_llave=False)
+    monkeypatch.setattr(ha, "_ocr_disponible", lambda: False)
     llamado = []
     monkeypatch.setattr(ha, "leer_con_ia", lambda *a, **k: llamado.append(1))
     assert ha.procesar_pendientes() == 0
-    assert ha.propuestas()[IDENT]["estado"] == "sin_llave"
+    assert ha.propuestas()[IDENT]["estado"] == "sin_lector"
     assert not llamado
+    # al instalar Tesseract, la siguiente pasada la lee con OCR
+    import horarios_ocr
+    monkeypatch.setattr(ha, "_ocr_disponible", lambda: True)
+    monkeypatch.setattr(horarios_ocr, "leer", lambda *a, **k: dict(LECTURA, _modelo="OCR Tesseract"))
+    assert ha.procesar_pendientes() == 1
+    p = ha.propuestas()[IDENT]
+    assert p["estado"] == "pendiente" and p["modelo"] == "OCR Tesseract"
+    assert not llamado
+
+
+def test_con_llave_gana_la_ia_salvo_que_se_pida_ocr(monkeypatch):
+    _preparar(monkeypatch, con_llave=True)
+    monkeypatch.setattr(ha, "_ocr_disponible", lambda: True)
+    assert ha.lector() == "ia"
+    monkeypatch.setenv("HORARIOS_LECTOR", "ocr")
+    assert ha.lector() == "ocr"
+    monkeypatch.setenv("HORARIOS_LECTOR", "manual")
+    assert ha.lector() is None
 
 
 def test_lectura_valida_contra_catalogo_y_alerta(monkeypatch):

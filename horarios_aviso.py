@@ -12,10 +12,12 @@
 #   1. mexibus_afectaciones.py detecta el aviso («Horario especial/extendido/reducido») y guarda
 #      la imagen en data/imagenes_avisos/ (ver ese módulo).
 #   2. Este módulo, cada HORARIOS_IA_CADA_S s, busca avisos de horario CON imagen que aún no haya
-#      leído y se la manda a Claude (API de Anthropic, visión) para sacar, por día, línea y
-#      terminal de salida, la primera y la última salida. La respuesta llega en JSON con esquema
-#      (structured outputs) y aquí se valida contra el catálogo de terminales de la app
-#      (data/horarios_terminales.json).
+#      leído y saca, por día, línea y terminal de salida, la primera y la última salida, con el
+#      lector disponible (HORARIOS_LECTOR: auto | ia | ocr | manual; auto = IA si hay llave, si no
+#      OCR):
+#        - IA: Claude (API de Anthropic, visión), respuesta en JSON con esquema;
+#        - OCR: Tesseract en el propio servidor, gratis y sin mandar nada fuera (horarios_ocr.py).
+#      Lo leído se valida contra el catálogo de terminales de la app (data/horarios_terminales.json).
 #   3. Lo leído queda como PROPUESTA (data/horarios_propuestas.json) y se avisa al admin
 #      (admin_alertas: push/correo). NADA llega a la app sin revisión.
 #   4. En el panel :8443 /admin/horarios el admin ve la imagen junto a lo leído, corrige y
@@ -23,8 +25,9 @@
 #      GET /data/horarios_temporales.json. La app (HorariosTemporales.java) lo aplica en lugar
 #      de su assets/horarios.json SOLO en esas fechas, y solo a las rutas cuya terminal casa.
 #
-# Llave: ANTHROPIC_API_KEY en geomb.env (solo en el servidor; nunca en el repo). Sin llave no
-# se lee nada: el panel lo indica y el admin puede capturar a mano sobre la imagen.
+# IA: ANTHROPIC_API_KEY en geomb.env (solo en el servidor; nunca en el repo). OCR: apt
+# tesseract-ocr tesseract-ocr-spa + Pillow en el venv. Sin ninguno, el panel sirve para capturar
+# a mano sobre la imagen.
 # Modelo: HORARIOS_IA_MODELO (default claude-opus-5-6) con HORARIOS_IA_ESFUERZO (default
 # medium). Con rechazo del modelo se reintenta sola en otro (fallbacks "default").
 # HORARIOS_IA=0 apaga el hilo (el panel sigue sirviendo para capturar/aprobar a mano).
@@ -115,6 +118,24 @@ def registrar(archivos_fn, alertar_fn=None):
 
 def hay_llave():
     return bool(os.environ.get("ANTHROPIC_API_KEY", "").strip())
+
+
+def _ocr_disponible():
+    try:
+        import horarios_ocr
+        return horarios_ocr.disponible()
+    except Exception:
+        return False
+
+
+def lector():
+    """'ia', 'ocr' o None (captura a mano), según HORARIOS_LECTOR y lo instalado."""
+    modo = _env("HORARIOS_LECTOR", "auto").lower()
+    if modo in ("auto", "ia") and hay_llave():
+        return "ia"
+    if modo in ("auto", "ocr") and _ocr_disponible():
+        return "ocr"
+    return None
 
 
 # ---------------------------------------------------------------- archivos
@@ -374,13 +395,18 @@ def _leer_propuesta(ident, c, prop_previa=None):
     p.update({"imagen": c["imagen"], "lineas": c.get("lineas", []), "estado_aviso": c.get("estado", ""),
               "info": c.get("info", ""), "publicado": c.get("publicado"), "creado": p.get("creado") or int(time.time())})
     ruta = os.path.join(_dir_imagenes(), ident + ".jpg")
-    if not hay_llave():
-        p.update({"estado": "sin_llave", "servicios": p.get("servicios") or [], "notas": ""})
+    lec = lector()
+    if not lec:
+        p.update({"estado": "sin_lector", "servicios": p.get("servicios") or [], "notas": ""})
         return p
     p["intentos"] = int(p.get("intentos", 0)) + 1
     try:
         cat = terminales()
-        d = leer_con_ia(ruta, c.get("info", ""), c.get("publicado"), cat)
+        if lec == "ia":
+            d = leer_con_ia(ruta, c.get("info", ""), c.get("publicado"), cat)
+        else:
+            import horarios_ocr
+            d = horarios_ocr.leer(ruta, cat, c.get("lineas", []), c.get("info", ""), c.get("publicado"))
         p.update({"estado": "pendiente", "error": "",
                   "es_tabla": bool(d.get("es_tabla_de_horarios")),
                   "servicios": _con_problemas(d.get("servicios"), cat, c.get("publicado")),
@@ -407,7 +433,7 @@ def procesar_pendientes():
                 continue
             if est == "error" and int(prev.get("intentos", 0)) >= MAX_INTENTOS:
                 continue
-            if est == "sin_llave" and not hay_llave():
+            if est in ("sin_lector", "sin_llave") and not lector():
                 continue
         p = _leer_propuesta(ident, c, prev)
         with _lock:
@@ -428,7 +454,7 @@ def _avisar_admin(p):
     malos = sum(1 for s in p.get("servicios") or [] if s.get("problema"))
     try:
         fn("Horario especial por revisar",
-           f"La IA leyó {n} horario(s) de un aviso ({p.get('estado_aviso', '')})"
+           f"Se leyeron {n} horario(s) de un aviso ({p.get('estado_aviso', '')}, {p.get('modelo', '')})"
            + (f", {malos} con dudas" if malos else "")
            + ". Revisa y aprueba en el panel: /admin/horarios")
     except Exception as e:
@@ -486,7 +512,10 @@ def estado():
     props = propuestas()
     lista = [dict(p, id=k) for k, p in props.items()]
     lista.sort(key=lambda p: -(p.get("creado") or 0))
-    return {"ok": True, "llave": hay_llave(), "modelo": MODELO, "propuestas": lista[:30],
+    lec = lector()
+    return {"ok": True, "llave": hay_llave(), "lector": lec,
+            "modelo": MODELO if lec == "ia" else ("OCR Tesseract" if lec == "ocr" else ""),
+            "propuestas": lista[:30],
             "publicados": publicados(), "terminales": {str(k): v for k, v in terminales().items()},
             "nombres": {str(k): v for k, v in NOMBRES_LINEA.items()}}
 
@@ -557,8 +586,8 @@ def releer():
         prev = propuestas().get(ident)
     if not prev:
         return {"ok": False, "error": "no existe la propuesta"}, 404
-    if not hay_llave():
-        return {"ok": False, "error": "falta ANTHROPIC_API_KEY en el servidor"}, 400
+    if not lector():
+        return {"ok": False, "error": "no hay lector: falta ANTHROPIC_API_KEY o Tesseract en el servidor"}, 400
     prev = dict(prev, intentos=0)
     c = {"imagen": prev.get("imagen"), "lineas": prev.get("lineas", []), "estado": prev.get("estado_aviso", ""),
          "info": prev.get("info", ""), "publicado": prev.get("publicado")}
@@ -606,13 +635,13 @@ _HTML = """<!doctype html><html lang="es"><head>
  button{padding:9px 12px;border:0;border-radius:9px;background:#333;color:#fff;font-size:14px;margin:6px 6px 0 0}
  button.prim{background:#D40D0D;font-weight:600} button.x{background:#3a1f1f;padding:5px 8px;margin:0}
  .prob{color:#f0a0a0;font-size:12px} .tag{display:inline-block;padding:1px 8px;border-radius:9px;font-size:12px;background:#333}
- .pendiente{background:#5a4a12}.aprobada{background:#174d22}.error{background:#5a1a1a}.sin_llave{background:#5a1a1a}.descartada{background:#333}
+ .pendiente{background:#5a4a12}.aprobada{background:#174d22}.error{background:#5a1a1a}.sin_llave{background:#5a1a1a}.sin_lector{background:#5a1a1a}.descartada{background:#333}
  #msg{position:sticky;top:0;padding:10px;border-radius:9px;display:none;font-size:14px;z-index:2}
  .ok{background:#123d1a;color:#9be7a6}.err{background:#3d1212;color:#e79b9b}
 </style></head><body>
 <p><a href="/admin/" style="color:#bbb">← Panel</a></p>
 <h1>Horarios especiales (imagen de avisos)</h1>
-<div class="hint">La IA lee la tabla de la imagen de los avisos de horario y deja aquí una propuesta. Nada llega a
+<div class="hint">El servidor lee la tabla de la imagen de los avisos de horario y deja aquí una propuesta. Nada llega a
 la app hasta que la apruebas. La app usa lo aprobado en lugar de su horario normal SOLO esas fechas, en las rutas
 cuya terminal de salida coincide; las demás rutas no cambian.</div>
 <div id="msg"></div>
@@ -668,15 +697,15 @@ function aprobar(id){
 }
 function descartar(id){ if(!confirm('¿Descartar esta propuesta? No se publica nada.')) return;
   api('/admin/horarios/descartar', {id:id}).then(function(j){ if(j.ok){ msg('Descartada.', true); cargar(); } else msg(j.error||'error'); }); }
-function releer(id){ if(!confirm('¿Leer otra vez la imagen con la IA? Se pierden las correcciones que no hayas aprobado.')) return;
+function releer(id){ if(!confirm('¿Leer otra vez la imagen? Se pierden las correcciones que no hayas aprobado.')) return;
   msg('Leyendo la imagen… (puede tardar un minuto)', true);
   api('/admin/horarios/releer', {id:id}).then(function(j){ if(j.ok){ msg('Leída: '+j.servicios+' horarios.', true); cargar(); } else msg(j.error||'error'); }); }
 function retirar(f){ if(!confirm('¿Quitar de la app estos horarios especiales? Vuelve el horario normal.')) return;
   api('/admin/horarios/retirar', {fuente:f}).then(function(j){ if(j.ok){ msg('Retirados: '+j.retirados+'.', true); cargar(); } else msg(j.error||'error'); }); }
 function fecha(ts){ return ts ? new Date(ts*1000).toLocaleString('es-MX',{timeZone:'America/Mexico_City'}) : '—'; }
 function pintar(){
-  document.getElementById('llave').innerHTML = E.llave ? 'IA: '+esc(E.modelo)+' (lectura automática cada 5 min).'
-    : '<span class="prob">⚠ Falta ANTHROPIC_API_KEY en geomb.env: no hay lectura automática. Puedes capturar a mano sobre la imagen.</span>';
+  document.getElementById('llave').innerHTML = E.lector ? 'Lector: '+esc(E.modelo)+' (lectura automática cada 5 min).'
+    : '<span class="prob">⚠ Sin lector automático (ni ANTHROPIC_API_KEY ni Tesseract en el servidor). Puedes capturar a mano sobre la imagen.</span>';
   document.getElementById('dl-vacia').insertAdjacentHTML('afterend', Object.keys(E.terminales).map(function(k){
     return '<datalist id="dl-'+k+'">'+E.terminales[k].map(function(t){return '<option value="'+esc(t)+'">';}).join('')+'</datalist>'; }).join(''));
   var por={}; E.publicados.forEach(function(s){ (por[s.fuente]=por[s.fuente]||[]).push(s); });
@@ -685,13 +714,13 @@ function pintar(){
     return '<div class="card"><pre style="white-space:pre-wrap;margin:0">'+esc(resumen(por[f]))+'</pre><button onclick="retirar(\\''+f+'\\')">Retirar de la app</button></div>'; }).join('')
     : 'Nada publicado: la app usa su horario normal.';
   document.getElementById('props').innerHTML = E.propuestas.length ? E.propuestas.map(function(p){
-    var est={pendiente:'Por revisar',aprobada:'Publicada',descartada:'Descartada',error:'Error',sin_llave:'Sin llave de IA'}[p.estado]||p.estado;
+    var est={pendiente:'Por revisar',aprobada:'Publicada',descartada:'Descartada',error:'Error',sin_llave:'Sin lector',sin_lector:'Sin lector automático'}[p.estado]||p.estado;
     return '<div class="card"><span class="tag '+esc(p.estado)+'">'+esc(est)+'</span> <b>'+esc(p.estado_aviso)+'</b> · líneas '+
       esc((p.lineas||[]).map(nomLinea).join(', '))+'<div class="hint">Publicado: '+fecha(p.publicado)+' · leído: '+fecha(p.leido)+
       (p.modelo?' · '+esc(p.modelo):'')+'</div>'+(p.error?'<div class="prob">⚠ '+esc(p.error)+'</div>':'')+
-      (p.es_tabla===false?'<div class="prob">⚠ La IA dice que la imagen no es una tabla de horarios.</div>':'')+
+      (p.es_tabla===false?'<div class="prob">⚠ No se encontraron horarios en la imagen: captura a mano o descarta.</div>':'')+
       '<div class="hint">'+esc(p.info)+'</div><a href="'+esc(p.imagen)+'" target="_blank"><img src="'+esc(p.imagen)+'" alt="imagen del aviso"></a>'+
-      (p.notas?'<div class="hint">Notas de la IA: '+esc(p.notas)+'</div>':'')+
+      (p.notas?'<div class="hint">Notas de la lectura: '+esc(p.notas)+'</div>':'')+
       '<table><thead><tr><th>Fecha</th><th>Línea</th><th>Terminal de salida</th><th>Primera</th><th>Última</th><th></th></tr></thead><tbody id="t-'+p.id+'">'+
       (p.servicios||[]).map(fila).join('')+'</tbody></table>'+
       '<button onclick="agregar(\\''+p.id+'\\')">+ Fila</button><button class="prim" onclick="aprobar(\\''+p.id+'\\')">Aprobar y publicar</button>'+

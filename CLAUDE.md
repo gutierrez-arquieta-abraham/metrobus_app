@@ -88,14 +88,20 @@ ausente o inválido ⇒ todo abierto. Tests: `test_admin_servicio.py`.
 
 ## Horarios especiales desde la imagen de avisos (`horarios_aviso.py`)
 Los avisos de horario (`Horario especial/extendido/reducido`) traen la tabla SOLO en la imagen. Un hilo del web (cada
-`HORARIOS_IA_CADA_S`, 300 s; `HORARIOS_IA=0` lo apaga) manda cada imagen nueva a **Claude** (API de Anthropic, visión,
-`HORARIOS_IA_MODELO` default `claude-opus-5-6`, JSON con esquema, `fallbacks: "default"`) y deja una **propuesta**
+`HORARIOS_IA_CADA_S`, 300 s; `HORARIOS_IA=0` lo apaga) lee cada imagen nueva con el lector disponible
+(`HORARIOS_LECTOR` = `auto` | `ia` | `ocr` | `manual`; auto = IA si hay llave, si no OCR):
+**OCR gratuito** `horarios_ocr.py` (Tesseract `apt install tesseract-ocr tesseract-ocr-spa` + Pillow; aísla la letra blanca,
+empareja cada «HH:MM a HH:MM» con la terminal escrita encima y la línea por el catálogo; avisos en frase de Mexicable
+⇒ L1/L2 en cada fecha mencionada; tests con imágenes reales en `pruebas_datos/`, `test_horarios_ocr.py`) o
+**Claude** (API de Anthropic, visión, `HORARIOS_IA_MODELO` default `claude-opus-5-6`, JSON con esquema,
+`fallbacks: "default"`). Deja una **propuesta**
 (`data/horarios_propuestas.json`) validada contra `data/horarios_terminales.json` (terminales de `assets/horarios.json`
 de la app; regenerarlo si cambia) + alerta al admin. **Nada se publica sin aprobar** en `:8443/admin/horarios` (imagen +
 tabla editable). Lo aprobado va a `data/horarios_temporales.json` y se sirve en `/data/horarios_temporales.json`
 (desde ayer CDMX); la app (`HorariosTemporales`) lo aplica en lugar del horario normal SOLO esas fechas y en las rutas
-cuya terminal de salida casa. Llave: `ANTHROPIC_API_KEY` en `geomb.env` (solo servidor); sin llave el panel sirve para
-capturar a mano. Dependencia `anthropic` (requirements). Tests: `test_horarios_aviso.py` (IA simulada).
+cuya terminal de salida casa. Llave de IA (opcional): `ANTHROPIC_API_KEY` en `geomb.env` (solo servidor); sin IA ni
+Tesseract el panel sirve para capturar a mano. Dependencias `anthropic`, `Pillow` (requirements). Tests:
+`test_horarios_aviso.py` (IA simulada), `test_horarios_ocr.py`.
 
 ## Caducidad de afectaciones
 `MXB_ESTADO_TTL` (min, default 420 = 7 h; usar 300–540 para 5–9 h) **y tope duro a las 23:59 CDMX** del día del post
