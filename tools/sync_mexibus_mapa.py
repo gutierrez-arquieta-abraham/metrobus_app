@@ -33,6 +33,26 @@ def sin_prefijo(nombre):
     return re.sub(r"^(MXB|MXC)\s+", "", nombre or "").strip()
 
 
+# Planificador.IV_L4_LLEGA / IV_L4_SALE: los dos andenes de Indios Verdes en Mexibús L4.
+IV_L4 = [("Indios Verdes · andén sur (dir. La Raza)", 19.493988, -99.120012),
+         ("Indios Verdes · andén norte (dir. UMB Tecámac)", 19.4963707, -99.1190834)]
+
+
+def _estaciones(l, andenes):
+    """Cada pictograma en el centro de su techo medido (MapFragment.registrarEstacionesMexibus)."""
+    out, iv = [], False
+    for e in l.get("estaciones", []):
+        nombre, icono = sin_prefijo(e.get("n", "")), e.get("icono", "")
+        if l["numero"] == 104 and nombre.startswith("Indios Verdes"):
+            if not iv:
+                iv = True
+                out += [{"nombre": t, "lat": la, "lon": lo, "icono": icono, "ruta": nombre} for t, la, lo in IV_L4]
+            continue
+        p = andenes.pintar(l["numero"], (e["lat"], e["lon"]), 0)
+        out.append({"nombre": nombre, "lat": round(p[0], 7), "lon": round(p[1], 7), "icono": icono})
+    return out
+
+
 def main():
     if len(sys.argv) > 1:
         geomb = sys.argv[1]
@@ -44,6 +64,10 @@ def main():
     with open(ruta_json, encoding="utf-8") as f:
         data = json.load(f)
 
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from andenes_geomb import Andenes
+    andenes = Andenes(geomb)
+
     lineas = []
     for l in data.get("lineas", []):
         if l.get("numero") not in LINEAS_INCLUIDAS:
@@ -52,11 +76,7 @@ def main():
             "numero": l["numero"],
             "nombre": l.get("nombre", ""),
             "color": l.get("color", "#888888"),
-            "estaciones": [
-                {"nombre": sin_prefijo(e.get("n", "")), "lat": e["lat"], "lon": e["lon"],
-                 "icono": e.get("icono", "")}
-                for e in l.get("estaciones", [])
-            ],
+            "estaciones": _estaciones(l, andenes),
             "ruta": l.get("ruta", []),
         })
         for k in ("sentido", "sentido_vuelta", "ruta_vuelta"):

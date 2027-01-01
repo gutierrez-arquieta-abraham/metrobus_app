@@ -48,9 +48,25 @@ def main():
             total += sum(len(t) for t in tramos)
             salida.append({"numero": l["numero"], "color": colores.get(l["numero"]), "segmentos": tramos})
 
+    # Rutas mixtas con trazo propio (MapFragment.dibujarMixtas): A31 Indios Verdes - Pueblo Sta. Cruz
+    # Atoyac (L1 con L3) y H72 París/Glorieta Cuitláhuac - Alameda Tacubaya (L7 con L2). C2, C3 y C21
+    # van por los corredores de sus líneas y no necesitan trazo aparte.
+    with open(os.path.join(assets, "sublineas.json"), encoding="utf-8") as f:
+        sub = {s["clave"]: s for s in json.load(f)}
+    mixtas = []
+    for clave, nombre, la, lb in (("MX-A31", "A31", 1, 3), ("MX-H72", "H72", 7, 2)):
+        tramos = []
+        for suf in ("-ida", "-vuelta"):
+            puntos = (sub.get(clave + suf) or {}).get("puntos") or (sub.get(clave + suf) or {}).get("ruta") or []
+            if len(puntos) >= 2:
+                tramos.append(pts(puntos))
+        if tramos:
+            total += sum(len(t) for t in tramos)
+            mixtas.append({"nombre": nombre, "linea_a": la, "linea_b": lb, "segmentos": tramos})
+
     destino = os.path.join(APP_DIR, "data", "metrobus_trazos.json")
     with open(destino, "w", encoding="utf-8") as f:
-        json.dump({"lineas": salida}, f, ensure_ascii=False, separators=(",", ":"))
+        json.dump({"lineas": salida, "mixtas": mixtas}, f, ensure_ascii=False, separators=(",", ":"))
     print(f"{destino}: {len(salida)} líneas, {total} puntos")
 
 
