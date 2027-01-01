@@ -485,6 +485,7 @@ def _html_inicio(r, e):
         ("/admin/bloqueos", "Bloqueos", "dispositivos y redes"),
         ("/admin/version", "Versión", "versión mínima de la app"),
         ("/admin/trazos", "Trazos", "desvíos temporales"),
+        ("/admin/horarios", "Horarios", "especiales leídos de avisos"),
         ("/admin/contingencia", "Contingencia", "modos con fin automático"),
         ("/admin/acciones", "Acciones", "reiniciar y forzar"),
         ("/admin/alertas", "Alertas", "avisos cuando algo falla"),

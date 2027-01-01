@@ -86,6 +86,17 @@ Panel `https://geomb.duckdns.org:8443/admin/servicio` (mismo mTLS): **ubicacione
 firmada HMAC de 12 h). Estado en `data/servicio.json`, llave en `data/servicio_llave` (ambos fuera de git). Archivo
 ausente o inválido ⇒ todo abierto. Tests: `test_admin_servicio.py`.
 
+## Horarios especiales desde la imagen de avisos (`horarios_aviso.py`)
+Los avisos de horario (`Horario especial/extendido/reducido`) traen la tabla SOLO en la imagen. Un hilo del web (cada
+`HORARIOS_IA_CADA_S`, 300 s; `HORARIOS_IA=0` lo apaga) manda cada imagen nueva a **Claude** (API de Anthropic, visión,
+`HORARIOS_IA_MODELO` default `claude-opus-5-6`, JSON con esquema, `fallbacks: "default"`) y deja una **propuesta**
+(`data/horarios_propuestas.json`) validada contra `data/horarios_terminales.json` (terminales de `assets/horarios.json`
+de la app; regenerarlo si cambia) + alerta al admin. **Nada se publica sin aprobar** en `:8443/admin/horarios` (imagen +
+tabla editable). Lo aprobado va a `data/horarios_temporales.json` y se sirve en `/data/horarios_temporales.json`
+(desde ayer CDMX); la app (`HorariosTemporales`) lo aplica en lugar del horario normal SOLO esas fechas y en las rutas
+cuya terminal de salida casa. Llave: `ANTHROPIC_API_KEY` en `geomb.env` (solo servidor); sin llave el panel sirve para
+capturar a mano. Dependencia `anthropic` (requirements). Tests: `test_horarios_aviso.py` (IA simulada).
+
 ## Caducidad de afectaciones
 `MXB_ESTADO_TTL` (min, default 420 = 7 h; usar 300–540 para 5–9 h) **y tope duro a las 23:59 CDMX** del día del post
 (`_fin_del_dia_local`, `zoneinfo America/Mexico_City`). Aplica al feed Mexibús, al estado Metrobús y a los overrides manuales.

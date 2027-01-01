@@ -1,0 +1,120 @@
+{
+ "_nota": "Terminales por línea (origen/destino de las rutas de assets/horarios.json de la app GeoMB). Lo usa horarios_aviso.py para que los horarios leídos de una imagen usen los mismos nombres que la app. Regenerar si cambia horarios.json.",
+ "lineas": {
+  "1": [
+   "Indios Verdes",
+   "El Caminero",
+   "Insurgentes",
+   "Dr. Gálvez",
+   "Buenavista",
+   "Pueblo Sta. Cruz Atoyac",
+   "Tepalcates",
+   "Colonia del Valle",
+   "Rojo Gómez"
+  ],
+  "2": [
+   "Tepalcates",
+   "Tacubaya",
+   "Etiopía",
+   "Colonia del Valle",
+   "Rojo Gómez",
+   "Dr. Gálvez"
+  ],
+  "3": [
+   "Tenayuca",
+   "Pueblo Sta. Cruz Atoyac",
+   "Balderas",
+   "La Raza",
+   "Buenavista III",
+   "Indios Verdes"
+  ],
+  "4": [
+   "Buenavista",
+   "San Lázaro poniente",
+   "San Lázaro oriente",
+   "Hidalgo",
+   "Pantitlán",
+   "Alameda Oriente",
+   "Amajac",
+   "Aeropuerto T1 y T2",
+   "Terminal 2",
+   "Terminal 1"
+  ],
+  "5": [
+   "Río de los Remedios",
+   "Preparatoria 1",
+   "San Lázaro Sur",
+   "Las Bombas"
+  ],
+  "6": [
+   "Villa de Aragón",
+   "El Rosario",
+   "IPN",
+   "Dep. 18 de marzo"
+  ],
+  "7": [
+   "Indios Verdes",
+   "Campo Marte",
+   "Hospital Infantil La Villa",
+   "La Diana",
+   "Garibaldi",
+   "Alameda Tacubaya",
+   "Glorieta Cuitláhuac",
+   "París"
+  ],
+  "101": [
+   "Ciudad Azteca",
+   "Ojo de Agua"
+  ],
+  "102": [
+   "Las Américas",
+   "La Quebrada"
+  ],
+  "103": [
+   "Chimalhuacán",
+   "Pantitlán"
+  ],
+  "104": [
+   "La Raza",
+   "Universidad Mexiquense del Bicentenario"
+  ],
+  "111": [
+   "Ojo de Agua",
+   "Terminal de Pasajeros"
+  ],
+  "112": [
+   "Las Américas",
+   "Río de los Remedios"
+  ],
+  "113": [
+   "Acuitlapilco",
+   "Central de Abastos Chicoloapan"
+  ],
+  "121": [
+   "Ciudad Azteca",
+   "Ojo de Agua",
+   "Central de Abastos"
+  ],
+  "122": [
+   "Ecatepec",
+   "Lechería"
+  ],
+  "123": [
+   "Chimalhuacán",
+   "Pantitlán",
+   "Rayito de Sol"
+  ],
+  "124": [
+   "Universidad Mexiquense del Bicentenario",
+   "Indios Verdes"
+  ],
+  "201": [
+   "Santa Clara",
+   "La Cañada"
+  ],
+  "202": [
+   "Indios Verdes",
+   "Hank González II"
+  ]
+ }
+}
