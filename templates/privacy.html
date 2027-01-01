@@ -169,6 +169,11 @@
       aplicar un bloqueo de acceso a esa instalación cuando se incumplen los
       <a href="/terms">Términos y condiciones</a> (sección "Suspensión y bloqueo"). La app lo envía junto con su
       versión en sus consultas a nuestro servidor.</p>
+    <p>Si abres la app con tu sesión iniciada, la app envía además su comprobante de sesión de Firebase y nuestro
+      servidor lo verifica con Google para <strong>ligar ese identificador de instalación a tu cuenta</strong>
+      (identificador de la cuenta y correo). Lo usamos solo por seguridad: para identificar un uso indebido y, en su
+      caso, aplicar el bloqueo a la cuenta en todas las instalaciones donde inicie sesión. Si en esa instalación
+      inicia sesión otra cuenta, el vínculo se reemplaza. Sin sesión iniciada no se guarda este vínculo.</p>
 
     <h3>Ubicación</h3>
     <p>GeoMB pide permiso de ubicación para centrar el mapa en tu posición y, si así lo decides, para avisarte
@@ -298,8 +303,11 @@
       <li>Reportes de un problema de la app: al no estar ligados a tu identidad, se conservan con fines
         estadísticos y de mejora del servicio.</li>
       <li>Registros técnicos del servidor (IP, fecha y hora): por un periodo limitado y, como máximo, 24 meses.</li>
-      <li>Identificadores de dispositivo y direcciones IP bloqueados (con el motivo y la fecha del bloqueo): mientras
-        el bloqueo esté vigente; se borran al levantarlo.</li>
+      <li>Vínculo entre el identificador de instalación y tu cuenta (identificador de la cuenta y correo): mientras
+        tu cuenta exista; se borra al eliminarla.</li>
+      <li>Identificadores de dispositivo, cuentas y direcciones IP bloqueados (con el motivo y la fecha del bloqueo):
+        mientras el bloqueo esté vigente; se borran al levantarlo. Si se elimina una cuenta bloqueada, su correo se
+        quita del registro del bloqueo.</li>
       <li>Si eliminas tu cuenta, sus datos se borran en ese momento; podemos conservar solo lo que una ley nos
         obligue a guardar, o la información que ya esté anonimizada (que no permite identificarte), con fines
         estadísticos.</li>
