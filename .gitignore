@@ -46,3 +46,7 @@ data/jornadas.json
 data/servicio.json
 data/servicio_llave
 data/mensajes.json
+data/bitacora.json
+data/contingencia.json
+data/alertas.json
+data/cuentas_dispositivos.json

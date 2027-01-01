@@ -296,7 +296,30 @@ El estado de Metrobús y los avisos manuales siguen.</span></span>
  var tk = document.getElementById('token');
  tk.value = localStorage.getItem('geomb_admin_token') || '';
  tk.addEventListener('change', function(){ localStorage.setItem('geomb_admin_token', tk.value); });
+ var ini = {unidades: document.getElementById('unidades').checked, soporte: document.getElementById('soporte').checked,
+   voz: document.getElementById('voz').checked, feedmxb: document.getElementById('feedmxb').checked,
+   didit: document.getElementById('didit').checked, mensaje: document.getElementById('mensaje').value};
+ var efectos = {
+  unidades: ['Ubicaciones ENCENDIDAS: la app y la web vuelven a mostrar las unidades.',
+             'Ubicaciones APAGADAS: la app y la web dejan de mostrar TODAS las unidades.'],
+  soporte: ['Web en SOPORTE: quien abra geomb.duckdns.org verá el aviso de mantenimiento.',
+            'Web ABIERTA: vuelve el mapa web.'],
+  voz: ['Voz nueva ENCENDIDA: se vuelven a sintetizar frases nuevas (cuesta Fish/Polly).',
+        'Voz nueva APAGADA: solo frases ya guardadas; las nuevas no suenan con la voz del servidor.'],
+  feedmxb: ['Feed Mexibús ENCENDIDO: vuelven sus notificaciones y su panel.',
+            'Feed Mexibús APAGADO: sin notificaciones del feed de Mexibús ni su panel.'],
+  didit: ['Didit ENCENDIDO.', 'Didit APAGADO: no se crean verificaciones de identidad.']};
  document.getElementById('btnGuardar').addEventListener('click', function(){
+  var cambios = [];
+  ['unidades','voz','feedmxb','didit'].forEach(function(k){ var v = document.getElementById(k).checked;
+    if (v !== ini[k]) cambios.push(efectos[k][v ? 0 : 1]); });
+  var sop = document.getElementById('soporte').checked;
+  if (sop !== ini.soporte) cambios.push(efectos.soporte[sop ? 0 : 1]);
+  if (document.getElementById('mensaje').value !== ini.mensaje) cambios.push('Cambia el mensaje del aviso de la web.');
+  if (!cambios.length) { alert('No cambiaste nada.'); return; }
+  if (!confirm('¿Guardar estos cambios?\\n\\n• ' + cambios.join('\\n• '))) return;
+  if (ini.unidades && !document.getElementById('unidades').checked &&
+      !confirm('Confirma otra vez: TODOS los usuarios dejarán de ver las unidades.')) return;
   var m = document.getElementById('msg'); m.style.display = 'block';
   fetch('/admin/servicio/guardar', {method:'POST', headers:{'Content-Type':'application/json',
     'X-Admin-Token': tk.value}, body: JSON.stringify({

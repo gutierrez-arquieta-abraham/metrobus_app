@@ -43,6 +43,7 @@ def _c():
 
 
 def _reset():
+    admin_panel._enviar_fcm = _fcm_falso
     ENVIOS.clear()
     for f in (admin_panel.MENSAJES_FILE, admin_servicio.SERVICIO_FILE):
         if os.path.exists(f):

@@ -303,6 +303,16 @@ def propietario_de(device_id: str) -> str | None:
         return row[0] if row else None
 
 
+def dispositivos_de(uid: str) -> list[str]:
+    """device_id vinculados a este uid (para avisar a TODOS los teléfonos del admin, ver
+    admin_alertas). Vacío si el uid nunca demostró su identidad desde un dispositivo."""
+    if not uid:
+        return []
+    with _lock, _conexion() as con:
+        return [r[0] for r in con.execute(
+            "SELECT device_id FROM device_owner WHERE uid = ?", (uid,)).fetchall()]
+
+
 def tiene_datos(device_id: str) -> bool:
     """True si este device_id tiene AL MENOS una fila en alguna de las 3 tablas originales
     (token, alguna alerta o ubicación) -- distingue un device_id realmente inexistente (nada que

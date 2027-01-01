@@ -379,6 +379,16 @@ _HTML = """<!doctype html><html lang="es"><head>
    }).filter(Boolean);
   document.getElementById('circuitoRaw').value=tramos.join('\\n');
 
+  var fd0=new FormData(ev.target);
+  var selL=ev.target.querySelector('select[name=linea]');
+  var nomL=selL?selL.options[selL.selectedIndex].text:fd0.get('linea');
+  var est=fd0.get('estado')||'';
+  var resumen='¿Enviar este aviso?\\n\\n'+nomL+' · '+est+(lugares.length?'\\nLugar: '+lugares.join(' y '):'')+
+   (fd0.get('info')?'\\nDetalle: '+fd0.get('info'):'')+
+   '\\n\\nLlega por notificación a todos los que siguen esa línea y sale en el panel de afectaciones'+
+   (est.toLowerCase().indexOf('restablec')>=0?' (quita el aviso de esa línea).':' (dura '+(fd0.get('duracion_h')||'7')+' h, tope 23:59).')+
+   '\\nLa notificación no se puede retirar.';
+  if(!confirm(resumen)) return;
   var m=document.getElementById('msg');m.style.display='none';
   var fd=new FormData(ev.target);
   fd.set('lugar', lugares.join(' y '));
