@@ -449,7 +449,7 @@ def test_delete_account_core_borra_firestore_kyc_auth_y_es_idempotente(monkeypat
 
     resultado1 = account_deletion.delete_account_core("uid-core", device_id=None)
     assert resultado1 == {"uid": "uid-core", "firestore": True, "kyc": True, "auth": True,
-                           "device": None, "completo": True}
+                           "device": None, "vinculos": True, "completo": True}
     assert deleted == {
         "usuarios/uid-core",
         "usuarios/uid-core/telemetria/recorridos",

@@ -350,7 +350,14 @@ def delete_account_core(uid: str, device_id: str | None = None) -> dict:
             # hay nada de ESTA cuenta ahí que deje de borrarse).
             resultado["device"] = propiedad
 
-    completo_datos = bool(resultado["firestore"]) and bool(resultado["kyc"]) and not device_bloquea
+    try:
+        import cuentas_dispositivos
+        resultado["vinculos"] = cuentas_dispositivos.borrar_uid(uid)
+    except Exception:
+        resultado["vinculos"] = False
+
+    completo_datos = (bool(resultado["firestore"]) and bool(resultado["kyc"]) and not device_bloquea
+                      and bool(resultado["vinculos"]))
     if completo_datos:
         resultado["auth"] = _borrar_auth(uid)
     resultado["completo"] = completo_datos and bool(resultado["auth"])

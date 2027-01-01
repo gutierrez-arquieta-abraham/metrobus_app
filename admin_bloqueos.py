@@ -11,7 +11,7 @@ Para cortar el acceso a quien use GeoMB o sus datos para fines propios sin autor
 
   GET  /admin/bloqueos          -> panel (mismo mTLS que /admin/afectacion): lista de bloqueos,
                                    dispositivos/IPs vistos recientemente y formulario.
-  POST /admin/bloqueos/guardar  -> {"accion": "agregar"|"quitar", "tipo": "dispositivo"|"red",
+  POST /admin/bloqueos/guardar  -> {"accion": "agregar"|"quitar", "tipo": "dispositivo"|"red"|"cuenta",
                                     "valor": "...", "motivo": "..."}
   GET  /data/acceso.json        -> {"bloqueado": bool, "motivo": str} para el dispositivo/red que
                                    pregunta (la app lo consulta al arrancar y muestra la pantalla
@@ -58,7 +58,7 @@ _recientes = collections.OrderedDict()
 # ---------------------------------------------------------------- datos
 
 def _vacio():
-    return {"dispositivos": [], "redes": []}
+    return {"dispositivos": [], "redes": [], "cuentas": []}
 
 
 def cargar():
@@ -74,7 +74,8 @@ def cargar():
         with open(BLOQUEOS_FILE, encoding="utf-8") as f:
             d = json.load(f)
         datos = {"dispositivos": [x for x in d.get("dispositivos", []) if x.get("id")],
-                 "redes": [x for x in d.get("redes", []) if x.get("cidr")]}
+                 "redes": [x for x in d.get("redes", []) if x.get("cidr")],
+                 "cuentas": [x for x in d.get("cuentas", []) if x.get("uid")]}
         for r in datos["redes"]:
             r["_net"] = ipaddress.ip_network(r["cidr"], strict=False)
     except Exception:
@@ -87,8 +88,9 @@ def cargar():
 def _guardar(datos):
     os.makedirs(os.path.dirname(BLOQUEOS_FILE), exist_ok=True)
     limpio = {"actualizado": int(time.time()),
-              "dispositivos": datos["dispositivos"],
-              "redes": [{k: v for k, v in r.items() if not k.startswith("_")} for r in datos["redes"]]}
+              "dispositivos": [x for x in datos["dispositivos"] if _vigente(x)],
+              "cuentas": [x for x in datos.get("cuentas", []) if _vigente(x)],
+              "redes": [{k: v for k, v in r.items() if not k.startswith("_")} for r in datos["redes"] if _vigente(r)]}
     tmp = BLOQUEOS_FILE + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(limpio, f, ensure_ascii=False, indent=1)
@@ -109,13 +111,30 @@ def ip_cliente(req=None):
     return req.remote_addr or ""
 
 
+def _vigente(x, ahora=None):
+    """Un bloqueo con "hasta" (epoch) deja de aplicar a esa hora; sin "hasta" es permanente."""
+    h = x.get("hasta")
+    return not h or float(h) > (ahora or time.time())
+
+
 def motivo_bloqueo(device_id, ip):
-    """Motivo del bloqueo del dispositivo o la red, o None si tiene acceso."""
+    """Motivo del bloqueo del dispositivo, la cuenta o la red, o None si tiene acceso."""
     datos = cargar()
+    datos = {k: [x for x in v if _vigente(x)] for k, v in datos.items()}
     if device_id:
         for x in datos["dispositivos"]:
             if x["id"] == device_id:
                 return x.get("motivo") or "dispositivo bloqueado"
+        if datos["cuentas"]:
+            try:
+                import cuentas_dispositivos
+                v = cuentas_dispositivos.de(device_id)
+            except Exception:
+                v = None
+            if v:
+                for x in datos["cuentas"]:
+                    if x["uid"] == v.get("uid"):
+                        return x.get("motivo") or "cuenta bloqueada"
     if ip:
         try:
             dir_ip = ipaddress.ip_address(ip)
@@ -126,6 +145,66 @@ def motivo_bloqueo(device_id, ip):
                 if dir_ip.version == r["_net"].version and dir_ip in r["_net"]:
                     return r.get("motivo") or "red bloqueada"
     return None
+
+
+def olvidar_correo(uid):
+    """Al eliminar una cuenta: quita su correo de los bloqueos (el uid ya no sirve para nada)."""
+    datos = cargar()
+    if not any(x["uid"] == uid and x.get("email") for x in datos["cuentas"]):
+        return
+    datos = {"dispositivos": list(datos["dispositivos"]), "redes": list(datos["redes"]),
+             "cuentas": [dict(x, email="") if x["uid"] == uid else x for x in datos["cuentas"]]}
+    _guardar(datos)
+
+
+# Compañías de telefonía móvil en México, por el nombre con que registran sus redes en LACNIC.
+# Sus clientes salen a internet por NAT de operador (CGNAT): una IP pública la comparten cientos o
+# miles de teléfonos a la vez y cambia seguido. Bloquearla afecta a gente que no tiene que ver.
+MOVILES = (("radiomovil dipsa", "Telcel"), ("telcel", "Telcel"), ("at&t", "AT&T"), ("att comunicaciones", "AT&T"),
+           ("iusacell", "AT&T"), ("nextel", "AT&T"), ("pegaso", "Movistar"), ("telefonica moviles", "Movistar"),
+           ("movistar", "Movistar"), ("altan", "Altán (Red Compartida: Bait, etc.)"))
+_rdap_cache = {}
+
+
+def quien_es_red(ip, consultar=None):
+    """Dueño registrado de la red de una IP (RDAP de LACNIC, solo cuando el admin lo pide).
+    {"ip", "organizacion", "bloque", "pais", "movil": nombre de compañía o "", "nota"}."""
+    dir_ip = ipaddress.ip_address(ip)
+    if dir_ip.is_private or dir_ip.is_loopback:
+        return {"ip": ip, "organizacion": "red local", "bloque": "", "pais": "", "movil": "", "nota": ""}
+    if ip in _rdap_cache and time.time() - _rdap_cache[ip][0] < 86400:
+        return _rdap_cache[ip][1]
+    if consultar is None:
+        import requests
+
+        def consultar(u):
+            r = requests.get(u, timeout=8, headers={"Accept": "application/rdap+json"})
+            r.raise_for_status()
+            return r.json()
+    try:
+        j = consultar(f"https://rdap.lacnic.net/rdap/ip/{ip}")
+    except Exception:
+        j = consultar(f"https://rdap.org/ip/{ip}")
+    nombres = [j.get("name") or ""]
+    for ent in j.get("entities") or []:
+        for v in ((ent.get("vcardArray") or [None, []])[1] or []):
+            if v and v[0] in ("fn", "org"):
+                nombres.append(str(v[3]))
+    org = next((n for n in nombres[1:] if n), nombres[0]) or "desconocida"
+    bloque = ""
+    if j.get("cidr0_cidrs"):
+        c = j["cidr0_cidrs"][0]
+        bloque = f"{c.get('v4prefix') or c.get('v6prefix')}/{c.get('length')}"
+    elif j.get("startAddress"):
+        bloque = f"{j['startAddress']} - {j.get('endAddress', '')}"
+    texto = " ".join(nombres).lower()
+    movil = next((m for k, m in MOVILES if k in texto), "")
+    nota = (f"Es red de telefonía móvil ({movil}): esa IP la comparten muchos teléfonos y cambia seguido. "
+            "Bloquea mejor el dispositivo o la cuenta; si hace falta la red, que sea por pocas horas."
+            if movil else "")
+    res = {"ip": ip, "organizacion": org, "bloque": bloque, "pais": j.get("country") or "", "movil": movil, "nota": nota}
+    _rdap_cache[ip] = (time.time(), res)
+    return res
 
 
 def registrar_visto(device_id, ip, version):
@@ -162,6 +241,11 @@ def respuesta_bloqueo(motivo):
 @admin_bloqueos_bp.route("/data/acceso.json")
 def acceso():
     device_id = (request.headers.get("X-Device-ID") or "").strip()
+    try:
+        import cuentas_dispositivos
+        cuentas_dispositivos.registrar(device_id, request.headers.get("Authorization", ""))
+    except Exception as e:
+        print(f"[bloqueos] vínculo de cuenta: {type(e).__name__}", flush=True)
     motivo = motivo_bloqueo(device_id, ip_cliente())
     return Response(json.dumps({"bloqueado": motivo is not None, "motivo": motivo or ""}, ensure_ascii=False),
                     mimetype="application/json", headers={"Cache-Control": "no-store"})
@@ -182,8 +266,36 @@ def guardar():
     accion, tipo = b.get("accion"), b.get("tipo")
     valor = str(b.get("valor") or "").strip()
     motivo = str(b.get("motivo") or "").strip()[:200]
-    if accion not in ("agregar", "quitar") or tipo not in ("dispositivo", "red") or not valor:
+    try:
+        horas = float(b.get("horas") or 0)
+    except (TypeError, ValueError):
+        horas = -1
+    if horas < 0 or horas > 24 * 365:
+        return {"ok": False, "error": "duración inválida"}, 400
+    hasta = int(time.time() + horas * 3600) if horas else None
+    if accion not in ("agregar", "quitar") or tipo not in ("dispositivo", "red", "cuenta") or not valor:
         return {"ok": False, "error": "datos incompletos"}, 400
+    if tipo == "cuenta":
+        import cuentas_dispositivos
+        datos = cargar()
+        datos = {"dispositivos": list(datos["dispositivos"]), "redes": list(datos["redes"]),
+                 "cuentas": list(datos["cuentas"])}
+        if "@" in valor:
+            email, uid = valor.lower(), cuentas_dispositivos.uid_de_correo(valor)
+            if not uid and accion == "agregar":
+                return {"ok": False, "error": "ese correo no ha abierto la app con sesión iniciada; "
+                                              "no se puede saber su cuenta todavía"}, 400
+        else:
+            uid, email = valor, next((v.get("email", "") for v in cuentas_dispositivos.todos().values()
+                                      if v.get("uid") == valor), "")
+        if accion == "quitar":
+            datos["cuentas"] = [x for x in datos["cuentas"] if x["uid"] != uid and (not email or x.get("email") != email)]
+        else:
+            datos["cuentas"] = [x for x in datos["cuentas"] if x["uid"] != uid]
+            datos["cuentas"].append({"uid": uid, "email": email, "motivo": motivo, "desde": int(time.time()),
+                                     **({"hasta": hasta} if hasta else {})})
+        _guardar(datos)
+        return {"ok": True, "accion": accion, "tipo": tipo, "valor": email or uid}
     if tipo == "red":
         try:
             valor = str(ipaddress.ip_network(valor, strict=False))
@@ -197,13 +309,29 @@ def guardar():
     elif len(valor) > 100:
         return {"ok": False, "error": "ID de dispositivo inválido"}, 400
     datos = cargar()
-    datos = {"dispositivos": list(datos["dispositivos"]), "redes": list(datos["redes"])}
+    datos = {"dispositivos": list(datos["dispositivos"]), "redes": list(datos["redes"]),
+             "cuentas": list(datos["cuentas"])}
     lista, clave = (datos["dispositivos"], "id") if tipo == "dispositivo" else (datos["redes"], "cidr")
     lista[:] = [x for x in lista if x[clave] != valor]
     if accion == "agregar":
-        lista.append({clave: valor, "motivo": motivo, "desde": int(time.time())})
+        lista.append({clave: valor, "motivo": motivo, "desde": int(time.time()), **({"hasta": hasta} if hasta else {})})
     _guardar(datos)
     return {"ok": True, "accion": accion, "tipo": tipo, "valor": valor}
+
+
+@admin_bloqueos_bp.route("/admin/bloqueos/red", methods=["GET"])
+def red():
+    if not _token_ok():
+        return {"ok": False, "error": "token inválido"}, 403
+    ip = (request.args.get("ip") or "").strip()
+    try:
+        ipaddress.ip_address(ip)
+    except ValueError:
+        return {"ok": False, "error": "IP inválida"}, 400
+    try:
+        return dict(quien_es_red(ip), ok=True)
+    except Exception as e:
+        return {"ok": False, "error": f"no se pudo consultar el registro de la red ({type(e).__name__})"}, 502
 
 
 # ---------------------------------------------------------------- HTML
@@ -217,25 +345,45 @@ def _fecha(ts):
     return time.strftime("%d/%m %H:%M", time.localtime(ts)) if ts else ""
 
 
+def _vence(x):
+    return ("<br><small>vence " + _fecha(x["hasta"]) + "</small>") if x.get("hasta") else "<br><small>permanente</small>"
+
+
 def _html():
     datos = cargar()
     filas = []
+    datos = {k: [x for x in v if _vigente(x)] for k, v in datos.items()}
     for x in datos["dispositivos"]:
         filas.append(f'<tr><td>📱</td><td class="m">{_esc(x["id"])}</td><td>{_esc(x.get("motivo", ""))}</td>'
-                     f'<td>{_fecha(x.get("desde"))}</td><td><button class="q" data-t="dispositivo" '
+                     f'<td>{_fecha(x.get("desde"))}{_vence(x)}</td><td><button class="q" data-t="dispositivo" '
                      f'data-v="{_esc(x["id"])}">Quitar</button></td></tr>')
+    for c in datos["cuentas"]:
+        filas.append(f'<tr><td>👤</td><td class="m">{_esc(c.get("email") or c["uid"])}</td><td>{_esc(c.get("motivo", ""))}</td>'
+                     f'<td>{_fecha(c.get("desde"))}{_vence(c)}</td><td><button class="q" data-t="cuenta" '
+                     f'data-v="{_esc(c["uid"])}">Quitar</button></td></tr>')
     for r in datos["redes"]:
         filas.append(f'<tr><td>🌐</td><td class="m">{_esc(r["cidr"])}</td><td>{_esc(r.get("motivo", ""))}</td>'
-                     f'<td>{_fecha(r.get("desde"))}</td><td><button class="q" data-t="red" '
+                     f'<td>{_fecha(r.get("desde"))}{_vence(r)}</td><td><button class="q" data-t="red" '
                      f'data-v="{_esc(r["cidr"])}">Quitar</button></td></tr>')
     with _lock:
         recientes = list(_recientes.items())[::-1][:100]
-    vistos = "".join(
-        f'<tr><td class="m">{_esc(d)}</td><td class="m">{_esc(e["ip"])}</td><td>{_esc(e["version"])}</td>'
-        f'<td>{e["peticiones"]}</td><td>{_fecha(e["visto"])}</td>'
-        f'<td><button class="b" data-t="dispositivo" data-v="{_esc(d)}">📱</button>'
-        f'<button class="b" data-t="red" data-v="{_esc(e["ip"])}">🌐</button></td></tr>'
-        for d, e in recientes)
+    try:
+        import cuentas_dispositivos
+        cuentas = cuentas_dispositivos.todos()
+    except Exception:
+        cuentas = {}
+
+    def _fila(d, e):
+        c = cuentas.get(d) or {}
+        correo = (f'<br><small>{_esc(c.get("email") or "cuenta sin correo")}</small>' if c.get("uid")
+                  else '<br><small style="color:#888">sin sesión</small>')
+        cuenta = (f'<button class="b" data-t="cuenta" data-v="{_esc(c["uid"])}">👤</button>' if c.get("uid") else "")
+        return (f'<tr><td class="m">{_esc(d)}{correo}</td><td class="m">{_esc(e["ip"])}</td><td>{_esc(e["version"])}</td>'
+                f'<td>{e["peticiones"]}</td><td>{_fecha(e["visto"])}</td>'
+                f'<td><button class="b" data-t="dispositivo" data-v="{_esc(d)}">📱</button>'
+                f'<button class="b" data-t="red" data-v="{_esc(e["ip"])}">🌐</button>{cuenta}'
+                f'<button class="w" data-v="{_esc(e["ip"])}" title="¿De quién es esta red?">🔎</button></td></tr>')
+    vistos = "".join(_fila(d, e) for d, e in recientes)
     return (_HTML_TPL.replace("__FILAS__", "".join(filas) or '<tr><td colspan="5">Sin bloqueos.</td></tr>')
             .replace("__VISTOS__", vistos or '<tr><td colspan="6">Aún no hay datos (se llenan con el uso).</td></tr>'))
 
@@ -263,17 +411,21 @@ _HTML_TPL = """<!doctype html><html lang="es"><head>
 <h1>Bloqueos de acceso</h1>
 <div class="hint">Un dispositivo (ID aleatorio de la instalación) o una red (IP o rango, máximo /16) bloqueados
 reciben 403 en /data y /api, y la app muestra una pantalla de acceso bloqueado. Siempre pueden eliminar su
-cuenta. Bloquear una IP de datos móviles puede afectar a otros usuarios de la misma compañía: prefiere el
-dispositivo.</div>
+cuenta. Bloquear una IP de datos móviles (Telcel, AT&amp;T, Movistar, Bait…) afecta a otros usuarios de la misma
+compañía, porque comparten IP: prefiere el dispositivo o la cuenta, y si hace falta la red, por pocas horas. Usa 🔎
+en «Vistos recientemente» para saber de quién es una red.</div>
 
 <label>Token de admin (opcional, con certificado no hace falta)</label>
 <input id="token" type="password" autocomplete="off" placeholder="solo si no usas certificado">
 
 <h2>Agregar bloqueo</h2>
 <label>Tipo</label>
-<select id="tipo"><option value="dispositivo">Dispositivo (ID)</option><option value="red">Red (IP o rango CIDR)</option></select>
+<select id="tipo"><option value="dispositivo">Dispositivo (ID)</option><option value="red">Red (IP o rango CIDR)</option><option value="cuenta">Cuenta (correo o uid)</option></select>
 <label>Valor</label>
 <input id="valor" autocomplete="off" placeholder="ID del dispositivo, o 201.141.10.5, o 201.141.0.0/24">
+<label>Duración</label>
+<select id="horas"><option value="0">Permanente</option><option value="2">2 horas</option><option value="24">24 horas</option>
+<option value="168">7 días</option><option value="720">30 días</option></select>
 <label>Motivo (se le muestra al usuario)</label>
 <input id="motivo" maxlength="200" placeholder="Uso no autorizado de la información de GeoMB">
 <button id="btn">Bloquear</button>
@@ -283,7 +435,8 @@ dispositivo.</div>
 <div class="wrap"><table>__FILAS__</table></div>
 
 <h2>Vistos recientemente</h2>
-<div class="hint">Solo en memoria (se borra al reiniciar el servicio). 📱 bloquea el dispositivo, 🌐 su IP.</div>
+<div class="hint">Solo en memoria (se borra al reiniciar el servicio). 📱 bloquea el dispositivo, 🌐 su IP, 👤 su cuenta (todos los teléfonos donde inicie sesión). El correo sale
+solo si la app abrió con sesión iniciada (versión nueva) y se borra al eliminar la cuenta.</div>
 <div class="wrap"><table><tr><td>Dispositivo</td><td>IP</td><td>Versión</td><td>Pet.</td><td>Visto</td><td></td></tr>__VISTOS__</table></div>
 <script>
  var tk = document.getElementById('token');
@@ -292,7 +445,8 @@ dispositivo.</div>
  function enviar(accion, tipo, valor, motivo){
   var m = document.getElementById('msg'); m.style.display = 'block';
   fetch('/admin/bloqueos/guardar', {method:'POST', headers:{'Content-Type':'application/json',
-    'X-Admin-Token': tk.value}, body: JSON.stringify({accion:accion, tipo:tipo, valor:valor, motivo:motivo})})
+    'X-Admin-Token': tk.value}, body: JSON.stringify({accion:accion, tipo:tipo, valor:valor, motivo:motivo,
+    horas: accion === 'agregar' ? parseFloat(document.getElementById('horas').value || '0') : 0})})
    .then(function(r){ return r.json(); })
    .then(function(j){
     if (j.ok) { m.className = 'ok'; m.textContent = '✅ ' + (j.accion === 'agregar' ? 'Bloqueado: ' : 'Quitado: ') + j.valor;
@@ -307,12 +461,29 @@ dispositivo.</div>
             cuenta: 'esa cuenta queda bloqueada en todos los teléfonos donde inicie sesión'}[t] || 'se bloquea';
   if (!v) { alert('Falta el valor a bloquear.'); return; }
   if (!confirm('¿Bloquear ' + t + ' «' + v + '»?\\n\\nEfecto: ' + qu + '.\\nSe puede quitar después o deshacer en la bitácora.')) return;
+  var hs = document.getElementById('horas'); var hsTxt = hs.options[hs.selectedIndex].text;
+  if (!confirm('Duración: ' + hsTxt + '.' + (t === 'red' && hs.value === '0' ? '\\n\\nUn bloqueo de red PERMANENTE puede dejar fuera a otras personas cuando esa IP pase a otro usuario (pasa mucho en datos móviles).' : ''))) return;
   if (t === 'red' && v.indexOf('/') >= 0 && !confirm('Es un rango de red: puede bloquear a muchas personas. ¿Seguro?')) return;
   enviar('agregar', document.getElementById('tipo').value, document.getElementById('valor').value,
          document.getElementById('motivo').value);
  });
  document.querySelectorAll('.q').forEach(function(b){ b.addEventListener('click', function(){
   if (confirm('¿Quitar el bloqueo de ' + b.dataset.v + '?')) enviar('quitar', b.dataset.t, b.dataset.v, '');
+ }); });
+ document.querySelectorAll('.w').forEach(function(b){ b.addEventListener('click', function(){
+  var m = document.getElementById('msg'); m.style.display = 'block'; m.className = ''; m.textContent = 'Consultando el registro de la red…';
+  window.scrollTo(0, 0);
+  fetch('/admin/bloqueos/red?ip=' + encodeURIComponent(b.dataset.v), {headers:{'X-Admin-Token': tk.value}})
+   .then(function(r){ return r.json(); })
+   .then(function(j){
+    if (!j.ok) { m.className = 'err'; m.textContent = '⚠ ' + j.error; return; }
+    m.className = j.movil ? 'err' : 'ok';
+    m.textContent = j.ip + ': ' + j.organizacion + (j.pais ? ' (' + j.pais + ')' : '') + (j.bloque ? ' · bloque ' + j.bloque : '') +
+      (j.nota ? '\\n\\n⚠ ' + j.nota : '');
+    m.style.whiteSpace = 'pre-line';
+    document.getElementById('tipo').value = 'red'; document.getElementById('valor').value = j.ip;
+    if (j.movil) document.getElementById('horas').value = '2';
+   }).catch(function(e){ m.className = 'err'; m.textContent = '⚠ ' + e; });
  }); });
  document.querySelectorAll('.b').forEach(function(b){ b.addEventListener('click', function(){
   document.getElementById('tipo').value = b.dataset.t; document.getElementById('valor').value = b.dataset.v;
