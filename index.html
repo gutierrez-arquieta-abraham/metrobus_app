@@ -372,6 +372,7 @@ const routeById = {};
 // cercana, ±500 m, si el navegador da la ubicación) y solo las de la zona visible. Mientras, la
 // barra de estado dice en qué fase va. Antes se bajaba TODO (routes.json de 600 KB, stops, 43
 // frentes, catálogos) antes de pintar el primer trazo.
+let metrobusMixtas = [];   // A31 (L1 con L3) y H72 (L7 con L2): trazo propio, como MapFragment.dibujarMixtas()
 let metrobusTrazos = [];   // Metrobús 1-7 por tramos, los mismos del GTFS de la app (data/metrobus_trazos.json)
 // ---- Red a prueba de fallas ----
 // fetch con tiempo límite: una petición colgada (red móvil que se cae a medias) ya no deja esperando
@@ -429,6 +430,7 @@ async function loadData(){
   const pFrentes = precargarFrentes();                                          // imágenes en segundo plano
   const [trazos, mexibus] = await Promise.all([jsonOpc('data/metrobus_trazos.json'), jsonOpc('data/mexibus_mapa.json')]);
   metrobusTrazos = (trazos && trazos.lineas) || [];
+  metrobusMixtas = (trazos && trazos.mixtas) || [];
   mexibusLineas = (mexibus && mexibus.lineas) || [];
   if (!metrobusTrazos.length) { routesData = (await pRoutes) || []; }   // respaldo: trazo por route_id
   drawRoutes();
@@ -698,6 +700,16 @@ function drawRoutes(){
         path: toLatLngPath(t), strokeColor:color, strokeWeight:4, strokeOpacity:0.8, map,
       })));
     });
+    // Rutas mixtas: color de una línea con guiones de la otra encima (como la app).
+    metrobusMixtas.forEach(mx => {
+      const ca = LINE_COLORS[String(mx.linea_a)] || '#888', cb = LINE_COLORS[String(mx.linea_b)] || '#888';
+      mx.segmentos.forEach(t => {
+        const path = toLatLngPath(t);
+        routesLayer.push(new google.maps.Polyline({path, strokeColor:ca, strokeWeight:4, strokeOpacity:0.85, zIndex:2, map}));
+        routesLayer.push(new google.maps.Polyline({path, strokeOpacity:0, zIndex:3, map,
+          icons:[{icon:{path:'M 0,-1 0,1', strokeOpacity:1, strokeColor:cb, scale:4}, offset:'0', repeat:'14px'}]}));
+      });
+    });
     return;
   }
   const seen = new Set();
@@ -729,7 +741,9 @@ function drawStops(){
         const m = new google.maps.Marker({
           position:{lat:e.lat, lng:e.lon}, title:`${e.nombre} (${tLinea(l.numero)})`, icon,
         });
-        m.addListener('click', () => abrirEstacion(m, l.numero, e.nombre, LINE_COLORS[String(l.numero)], `Metrobús · ${tLinea(l.numero)}`));
+        // e.ruta: nombre real de la estación cuando el mostrado lleva el andén (Indios Verdes, H72).
+        const etiq = e.transbordo && e.ruta ? 'Metrobús · H72' : `Metrobús · ${tLinea(l.numero)}`;
+        m.addListener('click', () => abrirEstacion(m, l.numero, e.ruta || e.nombre, LINE_COLORS[String(l.numero)], etiq, e.nombre));
         stopsLayer.push(m);
       });
     });
@@ -805,8 +819,8 @@ function marcadorEstacion(e, l, capaEst, esMexicable){
   const m = new google.maps.Marker({
     position:{lat:e.lat, lng:e.lon}, title:`${e.nombre} (${l.nombre})`, icon,
   });
-  m.addListener('click', () => abrirEstacion(m, l.numero, e.nombre, l.color,
-    `${esMexicable ? 'Mexicable' : 'Mexibús'} · ${l.nombre}`));
+  m.addListener('click', () => abrirEstacion(m, l.numero, e.ruta || e.nombre, l.color,
+    `${esMexicable ? 'Mexicable' : 'Mexibús'} · ${l.nombre}`, e.nombre));
   capaEst.push(m);
 }
 
@@ -888,7 +902,7 @@ function afectacionDeEstacion(linea, nombre){
   return '';
 }
 
-async function abrirEstacion(marker, linea, nombre, color, etiqueta){
+async function abrirEstacion(marker, linea, nombre, color, etiqueta, titulo){
   if (!serviciosEst) serviciosEst = (pServicios ? await pServicios : null) || {};
   const d = serviciosEst[claveEstacion(linea, nombre)] || {svc: [], rutas: [], corr: []};
   const letra = linea < 100 ? 'f-metro' : 'f-movimex';
@@ -905,7 +919,7 @@ async function abrirEstacion(marker, linea, nombre, color, etiqueta){
   const af = afectacionDeEstacion(linea, nombre);
   const pos = marker && marker.getPosition ? marker.getPosition() : null;
   let html = `<div class="c-fila">${pic}<div class="c-txt">
-      <div class="c-titulo ${letra}">${escapeHtml(String(nombre).replace(/^(MXB|MXC)\s+/, ''))}</div>
+      <div class="c-titulo ${letra}">${escapeHtml(String(titulo || nombre).replace(/^(MXB|MXC)\s+/, ''))}</div>
       <div class="c-sub" title="${escapeHtml(textoLinea(linea))}">${escapeHtml(textoLinea(linea))}</div>
       ${af ? `<div class="c-afect">${escapeHtml(af)}</div>` : ''}
     </div></div>`;
