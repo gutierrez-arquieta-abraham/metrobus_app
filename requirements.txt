@@ -25,3 +25,7 @@ imageio-ffmpeg>=0.5
 # Lectura con IA de las tablas de horarios de la imagen de los avisos (horarios_aviso.py, API de
 # Anthropic). Requiere ANTHROPIC_API_KEY en geomb.env; sin llave el panel funciona a mano.
 anthropic>=2.25
+
+# Lector OCR gratuito de esas mismas tablas (horarios_ocr.py): prepara la imagen con Pillow y la lee
+# con Tesseract (binario del sistema: sudo apt install tesseract-ocr tesseract-ocr-spa).
+Pillow>=10
