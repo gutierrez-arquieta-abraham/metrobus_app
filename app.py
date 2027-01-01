@@ -875,7 +875,7 @@ def device_actualizar_ubicacion():
 
 # Archivos públicos. Antes esta ruta servía CUALQUIER archivo de la carpeta del proyecto (código .py,
 # .git/, docs/, estado interno en data/); ahora solo lo que la web y la app usan de verdad.
-_PUBLICOS_PREFIJOS = ('icons/', 'fonts/')
+_PUBLICOS_PREFIJOS = ('icons/', 'fonts/', 'js/')
 _PUBLICOS_DATA = {
     'data/routes.json', 'data/stops.json', 'data/mexibus_mapa.json',
     'data/metrobus_estaciones.json', 'data/metrobus_trazos.json',

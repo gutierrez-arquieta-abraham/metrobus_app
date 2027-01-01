@@ -56,8 +56,10 @@ scp -i "$KEY" app.py admin_afect.py push_metrobus.py admin_trazos.py admin_versi
     metrobus_scrape_cache.py internal_metrobus_scrape.py "$HOST:${WEBDIR}/"
 # Paginas publicas: plantillas (aviso de privacidad / borrar cuenta), su blueprint, la web del mapa
 # e icons/dev (logo AG Developments del pie). Antes no se subian con este script.
-ssh -i "$KEY" "$HOST" "cp -r ${WEBDIR}/templates ${WEBDIR}/templates.bak.${TS} 2>/dev/null || true; mkdir -p ${WEBDIR}/icons/dev"
+ssh -i "$KEY" "$HOST" "cp -r ${WEBDIR}/templates ${WEBDIR}/templates.bak.${TS} 2>/dev/null || true; mkdir -p ${WEBDIR}/icons/dev ${WEBDIR}/js"
 scp -i "$KEY" account_deletion.py index.html "$HOST:${WEBDIR}/"
+# Papa Parse local (antes venía de unpkg; si el CDN tardaba, la web se quedaba en blanco).
+scp -i "$KEY" js/papaparse.min.js "$HOST:${WEBDIR}/js/"
 # Jornadas por route_id (letrero de TODAS las unidades, ver jornadas_backend.py): el módulo + sus datos.
 # data/jornadas.json lo genera el server con cada GTFS estático (no se sube); jornadas_inicial.json es la semilla.
 scp -i "$KEY" jornadas_backend.py admin_bloqueos.py admin_servicio.py "$HOST:${WEBDIR}/"
