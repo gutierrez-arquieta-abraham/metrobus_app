@@ -199,12 +199,78 @@ def _ruta_en_cache(texto, voz):
     return path if os.path.exists(path) and os.path.getsize(path) > 0 else None
 
 
+# --- Audios importados del .zip que exporta la app (VozZip) -------------------------------------
+# La app nombra cada audio con String.hashCode() del texto en hex (Fragmento.nombreArchivo), bajo
+# voz/<voz>/.../<hash>.mp3, y guarda la copia YA normalizada que le dio el servidor. Aquí se
+# descomprime ese .zip en TTS_IMPORTADOS (por defecto <caché>/importados): cuando piden una frase
+# que no está en la caché, se busca ahí por (voz, hash) ANTES de sintetizar y se copia con el nombre
+# de la caché. Sirve para migrar de servidor sin volver a pagar las frases que ya tienen los teléfonos.
+IMPORTADOS_DIR = os.environ.get("TTS_IMPORTADOS", "").strip() or os.path.join(CACHE_DIR, "importados")
+_importados_idx = None
+_importados_mtime = None
+_importados_hecho = 0.0
+_importados_lock = threading.Lock()
+
+
+def hash_java(texto):
+    """Integer.toHexString(texto.hashCode()) de Java (UTF-16, 32 bits sin signo en hex)."""
+    h = 0
+    datos = texto.encode("utf-16-be")
+    for i in range(0, len(datos), 2):
+        h = (31 * h + ((datos[i] << 8) | datos[i + 1])) & 0xFFFFFFFF
+    return format(h, "x")
+
+
+def _indice_importados():
+    """{(voz en minúsculas, hash): ruta}. Se rehace si cambia la fecha de la carpeta importados o
+    cada 10 min (un .zip descomprimido encima no cambia la fecha de la carpeta de arriba)."""
+    global _importados_idx, _importados_mtime, _importados_hecho
+    try:
+        mtime = os.stat(IMPORTADOS_DIR).st_mtime
+    except OSError:
+        return {}
+    with _importados_lock:
+        if _importados_idx is None or mtime != _importados_mtime or time.time() - _importados_hecho > 600:
+            idx = {}
+            base = os.path.join(IMPORTADOS_DIR, "voz")
+            for raiz, _dirs, archivos in os.walk(base):
+                rel = os.path.relpath(raiz, base)
+                if rel == ".":
+                    continue
+                v = rel.split(os.sep, 1)[0].lower()
+                for a in archivos:
+                    if a.endswith(".mp3"):
+                        idx.setdefault((v, a[:-4].lower()), os.path.join(raiz, a))
+            _importados_idx, _importados_mtime, _importados_hecho = idx, mtime, time.time()
+        return _importados_idx
+
+
+def _desde_importados(texto, voz):
+    """Si la frase viene en los audios importados, la copia a la caché normalizada y da su ruta."""
+    origen = _indice_importados().get(((voz or "").lower(), hash_java(texto)))
+    if not origen or not os.path.exists(origen) or os.path.getsize(origen) == 0:
+        return None
+    destino = _ruta_normalizada(texto, voz)
+    tmp = f"{destino}.{os.getpid()}.{threading.get_ident()}.tmp"
+    try:
+        shutil.copyfile(origen, tmp)
+        os.replace(tmp, destino)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+    return destino
+
+
 def _obtener(texto, voz):
-    """Ruta del mp3 normalizado de (voz, texto). Si falta: normaliza el crudo cacheado o, si tampoco
-    hay crudo, sintetiza UNA vez. Sin ffmpeg, sirve el crudo. Lanza la excepción del motor si falla."""
+    """Ruta del mp3 normalizado de (voz, texto). Si falta: lo toma de los audios importados, o
+    normaliza el crudo cacheado o, si tampoco hay crudo, sintetiza UNA vez. Sin ffmpeg, sirve el
+    crudo. Lanza la excepción del motor si falla."""
     listo = _ruta_en_cache(texto, voz)
     if listo:
         return listo
+    importado = _desde_importados(texto, voz)
+    if importado:
+        return importado
     crudo = _obtener_crudo(texto, voz)
     destino = _ruta_normalizada(texto, voz)
     if not _normalizar(crudo, destino):

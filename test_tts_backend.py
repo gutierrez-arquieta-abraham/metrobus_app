@@ -215,3 +215,36 @@ def test_normalizado_desde_crudo_sin_volver_a_sintetizar(tmp_path, monkeypatch):
         assert tts_backend._obtener("Hola", "Mia") == ruta   # y se sigue sirviendo sin sintetizar
     else:
         assert ruta == crudo
+
+
+def test_hash_java_igual_que_la_app():
+    # Valores calculados con Java (Integer.toHexString(s.hashCode())).
+    assert tts_backend.hash_java("Próxima estación: Insurgentes") == "64d68371"
+    assert tts_backend.hash_java("Línea 1 — correspondencia con 🚇 Metro") == "d99b8870"
+    assert tts_backend.hash_java("a") == "61"
+    assert tts_backend.hash_java("") == "0"
+
+
+def test_usa_audio_importado_sin_sintetizar(tmp_path, monkeypatch):
+    # Estructura del .zip de la app: voz/<voz>/<sistema>/<línea>/<estación>/<hash>.mp3
+    monkeypatch.setattr(tts_backend, "CACHE_DIR", str(tmp_path))
+    imp = tmp_path / "importados"
+    monkeypatch.setattr(tts_backend, "IMPORTADOS_DIR", str(imp))
+    monkeypatch.setattr(tts_backend, "_importados_idx", None)
+    texto = "Próxima estación: Insurgentes"
+    d = imp / "voz" / "Ximena" / "Metrobus" / "L1" / "Insurgentes"
+    d.mkdir(parents=True)
+    (d / (tts_backend.hash_java(texto) + ".mp3")).write_bytes(b"MP3-IMPORTADO")
+    falla = lambda *a: (_ for _ in ()).throw(AssertionError("no debe sintetizar"))
+    monkeypatch.setattr(tts_backend, "_sintetizar_polly", falla)
+    monkeypatch.setattr(tts_backend, "_sintetizar_fish_audio", falla)
+    ruta = tts_backend._obtener(texto, "Ximena")
+    assert ruta == tts_backend._ruta_normalizada(texto, "Ximena")
+    with open(ruta, "rb") as f:
+        assert f.read() == b"MP3-IMPORTADO"
+    # Otra voz con la misma frase no se confunde.
+    monkeypatch.setattr(tts_backend, "_sintetizar_polly", lambda *a: b"POLLY")
+    monkeypatch.setattr(tts_backend, "_normalizar", lambda crudo, destino: False)
+    assert tts_backend._obtener(texto, "Mia").endswith(".mp3")
+    with open(tts_backend._obtener(texto, "Mia"), "rb") as f:
+        assert f.read() == b"POLLY"
