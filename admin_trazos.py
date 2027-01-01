@@ -116,7 +116,13 @@ def _eliminar(numero):
 
 @admin_trazos_bp.route("/admin/trazos", methods=["GET"])
 def form():
-    return Response(_html(), mimetype="text/html")
+    pagina = _html()
+    try:
+        import admin_supervisores
+        pagina = admin_supervisores.filtrar_lineas_html(pagina)
+    except Exception:
+        pass
+    return Response(pagina, mimetype="text/html")
 
 
 @admin_trazos_bp.route("/admin/trazos/guardar", methods=["POST"])
@@ -130,6 +136,9 @@ def guardar():
         numero = 0
     if numero <= 0:
         return {"ok": False, "error": "falta número de línea/ramal"}, 400
+    from admin_afect import _puede
+    if not _puede("trazos", numero):
+        return {"ok": False, "error": f"no tienes asignada la línea {numero}"}, 403
 
     if body.get("accion") == "eliminar":
         _eliminar(numero)

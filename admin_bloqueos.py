@@ -119,6 +119,12 @@ def _vigente(x, ahora=None):
 
 def motivo_bloqueo(device_id, ip):
     """Motivo del bloqueo del dispositivo, la cuenta o la red, o None si tiene acceso."""
+    try:
+        import admin_supervisores
+        if admin_supervisores.preferente(device_id):
+            return None          # supervisor con preferencia: nunca se bloquea
+    except Exception:
+        pass
     datos = cargar()
     datos = {k: [x for x in v if _vigente(x)] for k, v in datos.items()}
     if device_id:
@@ -375,7 +381,12 @@ def _html():
 
     def _fila(d, e):
         c = cuentas.get(d) or {}
-        correo = (f'<br><small>{_esc(c.get("email") or "cuenta sin correo")}</small>' if c.get("uid")
+        try:
+            import admin_supervisores
+            estrella = ' <span title="supervisor con preferencia: no se bloquea">⭐</span>' if admin_supervisores.preferente(d) else ""
+        except Exception:
+            estrella = ""
+        correo = estrella + (f'<br><small>{_esc(c.get("email") or "cuenta sin correo")}</small>' if c.get("uid")
                   else '<br><small style="color:#888">sin sesión</small>')
         cuenta = (f'<button class="b" data-t="cuenta" data-v="{_esc(c["uid"])}">👤</button>' if c.get("uid") else "")
         return (f'<tr><td class="m">{_esc(d)}{correo}</td><td class="m">{_esc(e["ip"])}</td><td>{_esc(e["version"])}</td>'

@@ -97,6 +97,15 @@ def _token_ok():
     return False
 
 
+def _puede(permiso, linea):
+    """Supervisores: solo sus líneas (ver admin_supervisores). Sin el módulo, como antes."""
+    try:
+        import admin_supervisores
+    except Exception:
+        return True
+    return admin_supervisores.puede(permiso, linea)
+
+
 def _segmentos_circuito(texto):
     """Cada línea 'A - B' del textarea -> [A, B] (tramos que SÍ operan en circuito)."""
     segs = []
@@ -164,7 +173,13 @@ def _guardar_override(linea, estado, lugar, info, circuito, duracion_h=None):
 
 @admin_afect_bp.route("/admin/afectacion", methods=["GET"])
 def form():
-    return Response(_HTML, mimetype="text/html")
+    pagina = _HTML
+    try:
+        import admin_supervisores
+        pagina = admin_supervisores.filtrar_lineas_html(pagina)
+    except Exception:
+        pass
+    return Response(pagina, mimetype="text/html")
 
 
 @admin_afect_bp.route("/admin/afectacion", methods=["POST"])
@@ -185,6 +200,8 @@ def enviar():
         pass
     if not linea or not estado:
         return {"ok": False, "error": "faltan línea o estado"}, 400
+    if not _puede("avisos", linea):
+        return {"ok": False, "error": f"no tienes asignada la línea {linea}"}, 403
     try:
         _empujar_fcm(linea, estado, lugar, info)
     except Exception as e:

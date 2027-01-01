@@ -260,6 +260,8 @@ try:
     app.register_blueprint(admin_alertas.admin_alertas_bp)
     try:
         _bit.vigilar('alertas', lambda: admin_alertas.ALERTAS_FILE)
+        _bit.vigilar('supervisores', lambda: admin_supervisores.SUPERVISORES_FILE)
+        _bit.vigilar('unidades', lambda: admin_supervisores.UNIDADES_FILE)
     except Exception:
         pass
     if os.environ.get('ADMIN_ALERTAS_VIGILANTE', '1').split('#', 1)[0].strip() != '0':
@@ -310,6 +312,33 @@ except Exception as _e:
 # excluye SIEMPRE (el panel es para el staff, nunca para el cliente Android, pase lo que pase en
 # ese header) y /data/version.json también -- la app necesita poder leer ESE endpoint SIEMPRE
 # para enterarse de por qué la bloquearon.
+# Roles del panel: admin o supervisor (certificado propio, por línea) -- ver admin_supervisores.py.
+try:
+    import admin_supervisores
+    app.register_blueprint(admin_supervisores.admin_supervisores_bp)
+
+    def _unidades_en_vivo():
+        with _state_lock:
+            p = _vehicles_json
+        return json.loads(p) if p else []
+    admin_supervisores._vivo['fn'] = _unidades_en_vivo
+    _ADMIN_SUPERVISORES_DISPONIBLE = True
+except Exception as _e:
+    _ADMIN_SUPERVISORES_DISPONIBLE = False
+    print(f'[admin_supervisores] no cargado: {_e}', flush=True)
+
+
+@app.before_request
+def gate_roles_admin():
+    """/admin/*: el admin entra a todo; un supervisor solo a lo suyo; otro certificado, a nada.
+       Sin el módulo queda como antes (cada sección revisa el certificado)."""
+    if not request.path.startswith('/admin'):
+        return None
+    if not _ADMIN_SUPERVISORES_DISPONIBLE:
+        return None
+    return admin_supervisores.gate()
+
+
 @app.before_request
 def gate_bloqueos():
     """403 a /data/* y /api/* de un dispositivo o red bloqueados (ver admin_bloqueos.py). Nunca
@@ -731,6 +760,14 @@ def vehicles():
         payload, gz, etag = _vehicles_json, _vehicles_gz, _vehicles_etag
     if payload is None:
         return send_from_directory(DATA_DIR, 'vehicles.json', mimetype='application/json')
+    # Unidades guardadas / fuera de servicio marcadas por un supervisor: no salen en el mapa.
+    if _ADMIN_SUPERVISORES_DISPONIBLE:
+        try:
+            filtrado = admin_supervisores.filtrar_vehiculos(payload)
+        except Exception:
+            filtrado = None
+        if filtrado is not None:
+            return Response(filtrado, mimetype='application/json', headers={'Cache-Control': 'no-cache'})
     return _respuesta_json_eficiente(payload, gz, etag)
 
 

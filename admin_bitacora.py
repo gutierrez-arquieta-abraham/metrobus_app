@@ -94,6 +94,16 @@ def _guardar(lista):
 
 
 def _quien():
+    try:
+        import admin_supervisores
+        cn = admin_supervisores.cn_actual()
+        s = admin_supervisores.supervisor_actual()
+        if s:
+            return f"supervisor {s.get('nombre') or cn} ({cn})"[:120]
+        if cn:
+            return cn[:120]
+    except Exception:
+        pass
     dn = (request.headers.get("X-Client-DN") or "").strip()
     if dn:
         return dn[:120]

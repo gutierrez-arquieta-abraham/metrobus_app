@@ -62,7 +62,7 @@ scp -i "$KEY" account_deletion.py index.html "$HOST:${WEBDIR}/"
 scp -i "$KEY" js/papaparse.min.js "$HOST:${WEBDIR}/js/"
 # Jornadas por route_id (letrero de TODAS las unidades, ver jornadas_backend.py): el módulo + sus datos.
 # data/jornadas.json lo genera el server con cada GTFS estático (no se sube); jornadas_inicial.json es la semilla.
-scp -i "$KEY" jornadas_backend.py admin_bloqueos.py admin_servicio.py admin_panel.py admin_bitacora.py admin_acciones.py admin_alertas.py admin_contingencia.py cuentas_dispositivos.py "$HOST:${WEBDIR}/"
+scp -i "$KEY" jornadas_backend.py admin_bloqueos.py admin_servicio.py admin_panel.py admin_bitacora.py admin_acciones.py admin_alertas.py admin_contingencia.py cuentas_dispositivos.py admin_supervisores.py "$HOST:${WEBDIR}/"
 scp -i "$KEY" data/jornadas_estaciones.json data/patios.json data/jornadas_inicial.json data/metrobus_trazos.json data/servicios_estaciones.json data/significados_estaciones.json "$HOST:${WEBDIR}/data/"
 # Mapa web: trazos/estaciones de Mexibús-Mexicable y estaciones de Metrobús (los generan tools/sync_*.py
 # desde la app) + pictogramas de estación y de línea. Antes no se subían y el server se quedaba con
