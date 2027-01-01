@@ -177,3 +177,61 @@ def test_extension_no_tapa_afectacion_y_dura_pasada_medianoche():
     ]
     est = {(a["linea"], a["estado"]) for a in m.computar_estado(posts)}
     assert est == {(102, "Horario extendido"), (102, "Sin servicio")}
+
+
+def test_avisos_de_horario_reales_mexibus_y_mexicable():
+    from datetime import datetime, timezone
+    # Aviso general de horarios (los horarios vienen en la imagen): todas las líneas, con imagen.
+    img = "https://pbs.twimg.com/media/HaSmMxkW8AAWQEk.jpg"
+    t = ("👉 Te compartimos los horarios de servicio que brindarán el #Mexicable y #Mexibús para este "
+         "Jueves 31 de Diciembre y Viernes 1 de Enero del 2027. #ElPoderDeServir")
+    r = m.parse_post(t, None, img)
+    assert {a["linea"] for a in r} == {"101", "102", "103", "104", "111", "112", "113", "201", "202"}
+    assert all(a["estado"] == "Horario especial" and a["general"] and a["imagen"] == img for a in r)
+    # Se publica días antes: vale hasta las 04:00 CDMX del 2-ene (día siguiente a la última fecha).
+    pub = datetime(2026, 12, 30, 18, 0, tzinfo=timezone.utc)
+    assert datetime.fromtimestamp(m.vigencia_informativo(t, pub), timezone.utc) == datetime(2027, 1, 2, 10, 0, tzinfo=timezone.utc)
+    # Cuenta de Mexicable (sin decir línea): horario reducido, las dos líneas.
+    t = ("Estimado usuario - Te recordamos que este próximo jueves #31deDiciembre #NocheVieja y viernes "
+         "#1deEnero #AñoNuevo2027 🎊 operaremos en horario reducido¡¡ 07:00 - 23:00hrs- Toma tus precauciones¡¡⏰")
+    r = m.parse_post(t, 201)
+    assert [(a["linea"], a["estado"]) for a in r] == [("201", "Horario reducido"), ("202", "Horario reducido")]
+    # "#20deNoviembre" es el nombre de la fiesta: cuenta solo el "lunes #17deNoviembre".
+    t = ("Te recordamos que este próximo Lunes #17deNoviembre, recordando nuestra #RevolucionMexicana "
+         "#20deNoviembre operaremos en horario reducido¡¡ 07:00 - 23:00hrs")
+    pub = datetime(2025, 11, 11, 20, 11, tzinfo=timezone.utc)
+    assert datetime.fromtimestamp(m.vigencia_informativo(t, pub), timezone.utc).date().isoformat() == "2025-11-18"
+    # La miniatura de un video no es imagen de horarios.
+    import xml.etree.ElementTree as ET
+    it = ET.fromstring('<item xmlns:media="http://search.yahoo.com/mrss/"><media:content medium="image" '
+                       'url="https://pbs.twimg.com/amplify_video_thumb/1/img/x.jpg"/></item>')
+    assert m.imagen_de_item(it) is None
+
+
+
+def test_feed_metrobus_solo_informativos_y_imagen_guardada(tmp_path, monkeypatch):
+    t = ("ATENCIÓN 🚨\n El jueves 31 de diciembre el servicio de línea 7 tendrá modificaciones por eventos "
+         "programados.\n Mantente pendiente y consulta el Estado del Servicio en metrobus.cdmx.gob.mx/ServicioMB")
+    r = m.parse_post(t, None, "https://scontent-iad6-1.xx.fbcdn.net/v/t39/1_n.jpg?oe=1", "metrobus")
+    assert [(a["linea"], a["estado"]) for a in r] == [("7", "Modificaciones programadas")]
+    # incidentes de Metrobús NO (ya los da el estado oficial de push_metrobus)
+    assert m.parse_post("Línea 1: por manifestación se suspende el servicio en Insurgentes", None, None, "metrobus") == []
+    # promociones tampoco
+    assert m.parse_post("En el CAU te ayudamos con tu Tarjeta de Movilidad Integrada", None, None, "metrobus") == []
+    # la imagen se descarga UNA vez y se sirve desde nuestro servidor
+    monkeypatch.setattr(m, "AFECT_IMG_DIR", str(tmp_path))
+    llamadas = []
+
+    class R:
+        headers = {"Content-Type": "image/jpeg"}
+        def raise_for_status(self): pass
+        class raw:
+            @staticmethod
+            def read(n, decode_content=True): return b"\xff\xd8\xff" + b"0" * 100
+
+    import requests
+    monkeypatch.setattr(requests, "get", lambda *a, **k: llamadas.append(a) or R())
+    a = m._con_imagen_local([dict(r[0])])[0]
+    assert a["imagen"].startswith("/data/imagen_aviso/") and a["imagen"].endswith(".jpg")
+    m._con_imagen_local([dict(r[0])])
+    assert len(llamadas) == 1
