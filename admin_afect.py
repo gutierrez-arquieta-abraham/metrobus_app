@@ -70,6 +70,7 @@ ESTADOS = [
     "Obstrucción de carril", "Manifestación",
     "Paso de largo", "Estación cerrada", "Estación en mantenimiento",
     "Afectación en el servicio", "Servicio restablecido",
+    "Horario extendido", "Horario especial",
 ]
 
 # Catálogo de estaciones por línea (extraído de GeoMB: lineas.json + mexibus.json), para
@@ -154,7 +155,10 @@ def _guardar_override(linea, estado, lugar, info, circuito, duracion_h=None):
                   and int(m.get("linea", 0)) != int(linea)]
         if "restablec" not in estado.lower():
             horas = duracion_h if duracion_h and duracion_h > 0 else DUR_H
-            expira = min(ahora + horas * 3600, _fin_del_dia_local(ahora))
+            tope = _fin_del_dia_local(ahora)
+            if estado in ("Horario extendido", "Horario especial"):
+                tope += 4 * 3600 + 60      # la extensión corre pasada la medianoche: hasta las 04:00
+            expira = min(ahora + horas * 3600, tope)
             e = {"linea": int(linea), "estado": estado, "lugar": lugar,
                  "info": info, "expira": int(expira)}
             if circuito:

@@ -190,6 +190,23 @@ _INCIDENTE = (r"bloque|accident|manifest|percance|falla|cierre|cerrad|obra|traba
               r"|choque|incend|mantenimiento|evento|arbol|ruta alterna|desvi|lluvia|marcha|caravana"
               r"|contingencia|interrump|afectac|obstru|invade|descompu|averi|horario")
 
+# Avisos de EXTENSIÓN de servicio / horario especial (p. ej. fin de año, conciertos, partidos): no
+# son afectaciones. Salen como estado INFORMATIVO (no cierran ni bloquean nada en la app) y no
+# tapan una afectación real de la misma línea. Antes caían en "Afectación en el servicio" (por la
+# palabra "horario") y, si decían "cierre" o "se cierra", hasta en "Sin servicio" -> la app cerraba
+# la línea entera; y "ampliación del horario" en L3 se mandaba a la L3A.
+_EXTENSION = (r"horario\s+extendido|servicio\s+extendido|extension\s+(?:del?\s+)?(?:horario|servicio)"
+              r"|(?:se\s+)?(?:extiende|extendera|extenderemos|extendemos|amplia|ampliara|ampliamos|ampliaremos)"
+              r"\s+(?:el\s+|su\s+|nuestro\s+)?(?:horario|servicio)"
+              r"|ampliacion\s+(?:del?\s+)?horario|horario\s+ampliado|servicio\s+ampliado")
+_HORARIO_ESPECIAL = r"horario\s+especial"
+ESTADOS_INFORMATIVOS = ("Horario extendido", "Horario especial")
+
+
+def es_informativo(estado: str) -> bool:
+    return estado in ESTADOS_INFORMATIVOS
+
+
 def lineas_en_texto(tn: str):
     enc = {}
     for rx, cod, lab in LINEA_COD:
@@ -209,13 +226,18 @@ def lineas_en_texto(tn: str):
         enc.pop(101, None)
     # "Ampliación" de L3 = ramal L3A: sus posts la etiquetan "#MexibusLinea3" (troncal) + "#ampliación"
     # (sin el "3a" pegado). Si aparece "ampliacion" junto a L3, es la L3A → deja L3A y quita L3.
-    if re.search(r"ampliacion", tn) and 103 in enc:
+    # (no la "ampliación del horario": eso es extensión de servicio, no el ramal)
+    if re.search(r"ampliacion(?!\s+(?:del?\s+)?horario)", tn) and 103 in enc:
         enc[113] = "L3A"
         enc.pop(103, None)
     return enc
 
 # ----------------------------------------------------------------- estado (razón general)
 def estado_de(tn: str) -> str:
+    if re.search(_EXTENSION, tn):
+        return "Horario extendido"      # informativo: va antes que "cierre"/"se cierra"
+    if re.search(_HORARIO_ESPECIAL, tn):
+        return "Horario especial"
     if re.search(r"restablec|reanud|normaliz|opera con normalidad|se libera el paso|libera la circulacion|circulacion liberada", tn):
         return "Servicio restablecido"
     # "se realizan circuitos" (plural) también: antes solo casaba "circuito" en singular y el aviso
@@ -531,15 +553,28 @@ def computar_estado(posts):
        manda; si es 'reanudado' o no hay, la línea está OK. Devuelve lista para el JSON."""
     ahora = datetime.now(timezone.utc)
     reciente = {}   # linea -> afectación más reciente
+    informativo = {}  # linea -> aviso de horario extendido/especial más reciente
     for post in sorted(posts, key=lambda p: p["created_time"], reverse=True):
-        if (ahora - post["created_time"]).total_seconds() / 60 > MXB_ESTADO_TTL:
-            continue
-        # tope duro: nunca pasado las 23:59 (CDMX) del día en que se publicó
-        if ahora.timestamp() > _fin_del_dia_local(post["created_time"].timestamp()):
-            continue
+        edad_min = (ahora - post["created_time"]).total_seconds() / 60
+        ts = post["created_time"].timestamp()
         for a in parse_post(post["message"], post.get("linea_feed")):
+            if es_informativo(a["estado"]):
+                # La extensión suele correr pasada la medianoche: vale hasta 12 h y a lo más
+                # las 04:00 CDMX del día siguiente (no el tope de las 23:59 de las afectaciones).
+                if edad_min <= 12 * 60 and ahora.timestamp() <= _fin_del_dia_local(ts) + 4 * 3600 + 60:
+                    informativo.setdefault(a["linea"], a)
+                continue
+            if edad_min > MXB_ESTADO_TTL:
+                continue
+            # tope duro: nunca pasado las 23:59 (CDMX) del día en que se publicó
+            if ahora.timestamp() > _fin_del_dia_local(ts):
+                continue
             reciente.setdefault(a["linea"], a)   # el primero (más reciente) por línea gana
     out = []
+    # el aviso informativo va APARTE: no tapa ni lo tapa una afectación real de la línea
+    # (app.py junta las dos en una fila con "partes").
+    for ln, a in informativo.items():
+        out.append({"linea": int(ln), "estado": a["estado"], "lugar": a["lugar"], "info": a["info"]})
     for ln, a in reciente.items():
         if "restablec" in a["estado"].lower():
             continue   # su última noticia es que se reanudó → no está afectada
@@ -668,6 +703,8 @@ def _autotest():
         "#MexibúsInforma ⚠Tome sus precauciones⚠",
         "#MexibúsLínea4 debido a choque de camión de transporte público que invade carril confinado "
         "a la altura de periférico, se realiza circuito.\nClínica 76 - UMB\n#MexibusInforma",
+        "#MexibusLinea3 #ampliación Por fin de año ampliamos el horario de servicio hasta las 02:00 h; "
+        "el cierre de estaciones será a la 01:30. #MexibusInforma",
     ]
     for i, e in enumerate(ejemplos, 1):
         print(f"--- Ejemplo {i} ---")
