@@ -60,6 +60,16 @@ del servidor la fija con `$remote_addr`, config en `sites-available/geomb` y `ge
 lo pone: podría venir del cliente). Tests: `test_admin_bloqueos.py`.
 Base legal: Términos → "Usos no permitidos", "Cita de la fuente", "Actualizaciones obligatorias", "Suspensión y bloqueo".
 
+## Superusuarios (`admin_supervisores.py`)
+Supervisores / bases de patio con **su propio certificado** (misma CA; `tools/emitir_cert_supervisor.sh` donde esté la
+llave de la CA). Se les reconoce por el CN que nginx manda en `X-Client-DN` (`proxy_set_header X-Client-DN $ssl_client_s_dn;`
+en el sitio :8443 — **obligatorio antes de dar de alta al primero**; sin él y con supervisores, se niega todo certificado).
+Admin = CN en `ADMIN_CNS` (default `abraham-admin`) o `ADMIN_TOKEN`. Alta en `/admin/supervisores` (líneas + permisos:
+avisos, trazos, unidades, preferencia); el supervisor entra a `/admin/sup`. `gate_roles_admin` (before_request) limita
+/admin/* por rol; un certificado sin alta recibe 403. **Unidades** guardadas/fuera de servicio (`data/unidades_estado.json`,
+por `label`, hasta 23:59 CDMX o N días) se quitan de `/data/vehicles.json`. **Preferencia**: sus dispositivos/cuentas nunca
+se bloquean. Tests: `test_admin_supervisores.py`.
+
 ## Interruptores de servicio (`admin_servicio.py`)
 Panel `https://geomb.duckdns.org:8443/admin/servicio` (mismo mTLS): **ubicaciones de las unidades** (apagado ⇒
 `/data/vehicles.json` responde `[]`, sin caché; las afectaciones y demás `/data/*` siguen) y **web en soporte**

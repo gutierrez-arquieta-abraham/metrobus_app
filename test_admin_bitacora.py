@@ -42,7 +42,7 @@ def test_registra_cambio_con_quien():
     _reset()
     assert _guardar(unidades=False).status_code == 200
     b = admin_bitacora._cargar()
-    assert len(b) == 1 and b[0]["seccion"] == "servicio" and b[0]["quien"] == "CN=abraham-admin"
+    assert len(b) == 1 and b[0]["seccion"] == "servicio" and b[0]["quien"] == "abraham-admin"
     assert b[0]["antes"] is None and json.loads(b[0]["despues"])["unidades"] is False
 
 

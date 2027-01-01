@@ -489,6 +489,8 @@ def _html_inicio(r, e):
         ("/admin/acciones", "Acciones", "reiniciar y forzar"),
         ("/admin/alertas", "Alertas", "avisos cuando algo falla"),
         ("/admin/bitacora", "Bitácora", "historial y deshacer"),
+        ("/admin/supervisores", "Supervisores", "superusuarios por línea"),
+        ("/admin/sup/unidades", "Unidades", "guardadas / fuera de servicio"),
     ]
     grid = "".join(f"<a class='btn' href='{h}'><b>{t}</b><span>{d}</span></a>" for h, t, d in botones)
     return f"""<!doctype html><html lang="es"><head>{_ESTILO}<title>GeoMB · Panel</title></head><body>

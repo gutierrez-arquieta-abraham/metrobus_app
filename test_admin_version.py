@@ -80,7 +80,7 @@ def test_data_version_json_exento_del_gate_aunque_venga_vieja():
 def test_admin_exento_del_gate_aunque_venga_vieja():
     client = _client()
     client.post("/admin/version/guardar", json={"minima": 30}, headers={"X-Admin-Token": "test-token"})
-    r = client.get("/admin/version", headers={"X-App-Version": "1"})
+    r = client.get("/admin/version", headers={"X-App-Version": "1", "X-Admin-Token": "test-token"})
     assert r.status_code == 200
 
 

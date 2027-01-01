@@ -104,7 +104,10 @@ def test_upsert_reemplaza_el_mismo_numero():
     assert coincidencias[0]["nombre"] == "Versión 2"
 
 
-def test_pagina_get_no_requiere_credenciales():
-    r = _client().get("/admin/trazos")
+def test_pagina_get_requiere_certificado():
+    # Antes la página abría sin credenciales (solo la protegía nginx); ahora el control de roles
+    # del panel (admin_supervisores.gate) también la cierra sin certificado ni token.
+    assert _client().get("/admin/trazos").status_code == 403
+    r = _client().get("/admin/trazos", headers={"X-Client-Verify": "SUCCESS"})
     assert r.status_code == 200
     assert "Editor de trazos" in r.get_data(as_text=True)
