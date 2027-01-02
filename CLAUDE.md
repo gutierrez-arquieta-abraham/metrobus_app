@@ -103,6 +103,17 @@ cuya terminal de salida casa. Llave de IA (opcional): `ANTHROPIC_API_KEY` en `ge
 Tesseract el panel sirve para capturar a mano. Dependencia `Pillow` (requirements); `anthropic` solo si se usa la IA (no va en requirements). Tests:
 `test_horarios_aviso.py` (IA simulada), `test_horarios_ocr.py`.
 
+## Avisos de GeoMB desde Instagram (`avisos_instagram.py`)
+Lo que se publica en la cuenta de Instagram del proyecto con el hashtag `INSTAGRAM_HASHTAG` (default `#AvisoGeoMB`)
+se manda **solo y a todos**: push FCM al tema `actualizaciones` con `tipo: "aviso_geomb"` (id, titulo = primera línea
+sin hashtags, texto, imagen) y queda en `GET /data/avisos_geomb.json` (vigentes `INSTAGRAM_VIGENCIA_H`, 72 h) para
+que la app lo muestre como **ventana emergente** al abrir, una vez por aviso (`AvisosGeoMB` en la app). La cuenta se
+lee con un feed de rss.app: `INSTAGRAM_RSS_URL` en `geomb.env` (sin ella no corre); hilo del web cada
+`INSTAGRAM_CADA_S` (60 s). La primera lectura solo marca lo ya publicado (no manda avisos viejos) y se ignoran
+publicaciones de más de 72 h. La imagen se baja una vez, se recodifica a JPEG con Pillow y sale en
+`/data/imagen_aviso/<sha1>.jpg`. Si el envío falla, alerta al admin. Estado en `data/avisos_geomb.json` (fuera de git).
+Tests: `test_avisos_instagram.py`.
+
 ## Caducidad de afectaciones
 `MXB_ESTADO_TTL` (min, default 420 = 7 h; usar 300–540 para 5–9 h) **y tope duro a las 23:59 CDMX** del día del post
 (`_fin_del_dia_local`, `zoneinfo America/Mexico_City`). Aplica al feed Mexibús, al estado Metrobús y a los overrides manuales.
