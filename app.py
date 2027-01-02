@@ -60,7 +60,7 @@ import threading
 import time
 from datetime import datetime
 import requests
-from flask import Flask, Response, abort, request, send_from_directory
+from flask import Flask, Response, abort, jsonify, request, send_from_directory
 from google.transit import gtfs_realtime_pb2
 
 # --- Push (FCM) opcional: no rompe el servidor si falta la dependencia/credencial ---
@@ -813,6 +813,29 @@ def imagen_aviso(nombre):
         abort(404)
     r = send_from_directory(AFECT_IMG_DIR, nombre, max_age=7 * 86400)
     r.headers['X-Content-Type-Options'] = 'nosniff'
+    return r
+
+
+# Avisos de GeoMB publicados en Instagram con el hashtag del aviso: push a todos + ventana
+# emergente en la app (lee /data/avisos_geomb.json al abrir) -- ver avisos_instagram.py.
+try:
+    import avisos_instagram
+
+    def _alerta_instagram(titulo, texto):
+        import admin_alertas as _al
+        return _al.enviar(titulo, texto)
+    avisos_instagram.registrar(AFECT_IMG_DIR, _alerta_instagram)
+    avisos_instagram.iniciar()
+except Exception as _e:
+    avisos_instagram = None
+    print(f'[avisos_instagram] no cargado: {_e}', flush=True)
+
+
+@app.route('/data/avisos_geomb.json')
+def avisos_geomb():
+    avisos = avisos_instagram.vigentes() if avisos_instagram else []
+    r = jsonify({"avisos": avisos})
+    r.headers['Cache-Control'] = 'no-cache'
     return r
 
 
