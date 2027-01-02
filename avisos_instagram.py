@@ -122,10 +122,11 @@ def titulo_y_texto(caption):
     lineas = [l for l in lineas if l]
     if not lineas:
         return "Aviso de GeoMB", ""
-    titulo = lineas[0]
-    if len(titulo) > 80:
-        titulo = titulo[:77].rstrip() + "…"
-    texto = "\n".join(lineas[1:])
+    if len(lineas[0]) <= 80:
+        titulo, resto = lineas[0], lineas[1:]
+    else:                         # la primera línea es ya el mensaje: va completa en el texto
+        titulo, resto = "Aviso de GeoMB", lineas
+    texto = "\n".join(resto)
     if len(texto) > 600:
         texto = texto[:597].rstrip() + "…"
     return titulo, texto
@@ -138,9 +139,8 @@ def leer_feed(xml_bytes):
     for it in raiz.iter("item"):
         desc_html = it.findtext("description") or ""
         titulo = it.findtext("title") or ""
+        # rss.app pone en <title> el texto recortado ("…") y en <description> el completo.
         caption = _texto_plano(desc_html) or _texto_plano(titulo)
-        if titulo and _texto_plano(titulo) not in caption:
-            caption = _texto_plano(titulo) + "\n" + caption
         guid = (it.findtext("guid") or it.findtext("link") or "").strip() \
             or hashlib.sha1(caption.encode()).hexdigest()
         pub = None
