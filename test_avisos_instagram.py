@@ -79,3 +79,15 @@ def test_hashtag_configurable_y_sin_acentos(monkeypatch):
 def test_titulo_y_texto_quita_hashtags():
     assert ai.titulo_y_texto("#AvisoGeoMB\nHola\nmundo #x") == ("Hola", "mundo")
     assert ai.titulo_y_texto("#AvisoGeoMB") == ("Aviso de GeoMB", "")
+
+
+def test_primera_linea_larga_va_en_el_texto():
+    t, x = ai.titulo_y_texto("Atención usuarios " + "x" * 90 + "\nGracias #AvisoGeoMB")
+    assert t == "Aviso de GeoMB" and x.startswith("Atención usuarios") and x.endswith("Gracias")
+
+
+def test_titulo_recortado_de_rss_app_no_se_duplica():
+    xml = FEED.replace(b"<title><![CDATA[Nueva version 1.8.2]]></title>",
+                       b"<title><![CDATA[Nueva version 1.8.2 El planificador...]]></title>")
+    p = ai.leer_feed(xml)[0]
+    assert p["caption"].count("Nueva version 1.8.2") == 1
